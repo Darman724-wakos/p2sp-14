@@ -17,7 +17,9 @@
         --red: #c44949;
         --card: #fff;
       }
-      * {
+      *,
+      *::before,
+      *::after {
         box-sizing: border-box;
       }
       body {
@@ -1033,40 +1035,27 @@
             </form>
           </div>
           <div class="panel" style="margin-top: 14px">
-            <h2>Riwayat progres</h2>
-            <div id="progressTable" class="tablewrap"></div>
+            <h2>Riwayat progres harian</h2>
+            <div class="tablewrap" id="progressTable"></div>
           </div>
         </section>
 
         <section id="reports" class="page hidden">
           <div class="panel">
             <div class="reporthead">
-              <div>
-                <h2 style="margin: 0">Laporan administrasi proyek</h2>
-                <div class="smalltxt">
-                  Siap dicetak atau disimpan sebagai PDF melalui browser.
-                </div>
-              </div>
-              <button id="printBtn">Cetak / Simpan PDF</button>
+              <h2>Laporan proyek siap cetak</h2>
+              <button class="no-print" id="printReportBtn">
+                Cetak / Simpan PDF
+              </button>
             </div>
-            <div id="reportContent" style="margin-top: 18px"></div>
+            <div id="reportContent" class="muted">
+              Pilih proyek untuk melihat laporan.
+            </div>
           </div>
         </section>
-
-        <div class="notice">
-          Data tersimpan di Supabase (tabel <b>wakos_*</b>) sehingga dapat
-          diakses dari HP dan laptop dengan akun yang sama. Lakukan
-          <b>Backup data</b> JSON secara berkala sebagai cadangan tambahan.
-        </div>
-      </div>
-
-      <div class="smalltxt" style="text-align: center">
-        WAKOS DIGITAL ADMINISTRATION CENTER • Data proyek adalah tanggung jawab
-        pengguna. Pastikan setiap transaksi dan dokumentasi diperiksa
-        kebenarannya.
       </div>
     </main>
 
-    <script type="module" src="/src/main.js"></script>
+    <script type="module" src="./main.js"></script>
   </body>
 </html>
