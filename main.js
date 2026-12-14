@@ -79,7 +79,9 @@ $('newProjectBtn').addEventListener('click', () => {
   showTab('projects');
   $('pName').focus();
 });
-$('printBtn').addEventListener('click', () => window.print());
+if ($('printReportBtn')) {
+  $('printReportBtn').addEventListener('click', () => window.print());
+}
 
 function dayFactorByStatus(status) {
   if (status === 'Hadir') return 1;
@@ -1009,11 +1011,9 @@ $('docForm').addEventListener('submit', async (e) => {
     .single();
   $('docSubmitBtn').disabled = false;
   $('docSubmitBtn').textContent = '＋ Simpan dokumentasi';
-
   if (error) return alert('Gagal menyimpan dokumentasi: ' + error.message);
   state.documentation.unshift(data);
   state.pendingDocPhoto = '';
-  $('docPreview').src = '';
   $('docPreview').classList.add('hidden');
   e.target.reset();
   $('docDate').value = today();
@@ -1090,284 +1090,252 @@ $('progressForm').addEventListener('submit', async (e) => {
 });
 
 document.addEventListener('click', async (e) => {
-  const btn = e.target.closest('button[data-del-id]');
-  if (!btn) return;
+  const btn = e.target.closest('button[data-del-table]');
+  if (!btn || !state.user) return;
   const table = btn.dataset.delTable;
   const id = btn.dataset.delId;
-  if (!confirm('Hapus catatan ini dari Supabase?')) return;
+  if (!confirm('Hapus data ini secara permanen?')) return;
 
   const { error } = await supabase.from(table).delete().eq('id', id);
   if (error) return alert('Gagal menghapus data: ' + error.message);
 
-  if (table === 'wakos_materials')
-    state.materials = state.materials.filter((x) => x.id !== id);
-  if (table === 'wakos_attendance')
-    state.attendance = state.attendance.filter((x) => x.id !== id);
-  if (table === 'wakos_documentation')
-    state.documentation = state.documentation.filter((x) => x.id !== id);
-  if (table === 'wakos_expenses')
-    state.expenses = state.expenses.filter((x) => x.id !== id);
-  if (table === 'wakos_workers')
-    state.workers = state.workers.filter((x) => x.id !== id);
-  if (table === 'wakos_progress')
-    state.progress = state.progress.filter((x) => x.id !== id);
+  const keyMap = {
+    wakos_materials: 'materials',
+    wakos_expenses: 'expenses',
+    wakos_workers: 'workers',
+    wakos_attendance: 'attendance',
+    wakos_documentation: 'documentation',
+    wakos_progress: 'progress',
+  };
+  const key = keyMap[table];
+  if (key && Array.isArray(state[key])) {
+    state[key] = state[key].filter((item) => item.id !== id);
+  }
   render();
 });
 
-$('exportBtn').addEventListener('click', () => {
-  const backupPayload = {
-    app: 'wakos-building-admin',
-    exported_at: new Date().toISOString(),
-    projects: state.projects,
-    materials: state.materials,
-    attendance: state.attendance,
-    documentation: state.documentation,
-    expenses: state.expenses,
-    workers: state.workers,
-    progress: state.progress,
-  };
-  const blob = new Blob([JSON.stringify(backupPayload, null, 2)], {
-    type: 'application/json',
-  });
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
-  a.download = `wakos-building-admin-backup-${today()}.json`;
-  a.click();
-  URL.revokeObjectURL(a.href);
-});
-
-$('importBtn').addEventListener('click', () => $('importFile').click());
-
-$('importFile').addEventListener('change', async (e) => {
-  const file = e.target.files[0];
-  e.target.value = '';
-  if (!file || !state.user) return;
-
-  try {
-    const raw = JSON.parse(await file.text());
-    const pList = Array.isArray(raw.projects) ? raw.projects : [];
-    const mList = Array.isArray(raw.materials) ? raw.materials : [];
-    const aList = Array.isArray(raw.attendance) ? raw.attendance : [];
-    const dList = Array.isArray(raw.documentation) ? raw.documentation : [];
-    const eList = Array.isArray(raw.expenses) ? raw.expenses : [];
-    const wList = Array.isArray(raw.workers) ? raw.workers : [];
-    const prList = Array.isArray(raw.progress) ? raw.progress : [];
-
-    if (!confirm('Pulihkan data dari file backup ke akun Supabase Anda?'))
-      return;
-
-    const projectIdMap = new Map();
-    for (const p of pList) {
-      const { data, error } = await supabase
-        .from('wakos_projects')
-        .insert({
-          user_id: state.user.id,
-          name: p.name || 'Proyek Dipulihkan',
-          client: p.client || '',
-          location: p.location || '',
-          contractor: p.contractor || '',
-          budget: Number(p.budget || 0),
-          start_date: p.start_date || p.start || null,
-          end_date: p.end_date || p.end || null,
-          status: p.status || 'Berjalan',
-          notes: p.notes || '',
-        })
-        .select()
-        .single();
-      if (error) throw error;
-      if (p.id) projectIdMap.set(p.id, data.id);
-      if (!projectIdMap.has('__first__'))
-        projectIdMap.set('__first__', data.id);
-    }
-
-    const fallbackPid = projectIdMap.get('__first__');
-
-    if (mList.length) {
-      const rowsMat = mList
-        .map((m) => ({
-          project_id: projectIdMap.get(m.project_id || m.pid) || fallbackPid,
-          user_id: state.user.id,
-          date: m.date || today(),
-          type: ['Masuk', 'Pembongkaran', 'Keluar'].includes(m.type)
-            ? m.type
-            : 'Masuk',
-          name: m.name || 'Material',
-          qty: Number(m.qty || 0),
-          unit: m.unit || 'sak',
-          price: Number(m.price || 0),
-          condition_status: m.condition_status || '',
-          note: m.note || '',
-        }))
-        .filter((r) => r.project_id);
-      if (rowsMat.length) {
-        const { error } = await supabase
-          .from('wakos_materials')
-          .insert(rowsMat);
-        if (error) throw error;
-      }
-    }
-
-    if (aList.length) {
-      const rowsAtt = aList
-        .map((a) => ({
-          project_id: projectIdMap.get(a.project_id || a.pid) || fallbackPid,
-          user_id: state.user.id,
-          date: a.date || today(),
-          worker_name: a.worker_name || a.name || 'Anggota Kerja',
-          status: ['Hadir', 'Setengah Hari', 'Izin', 'Sakit', 'Alfa'].includes(
-            a.status
-          )
-            ? a.status
-            : 'Hadir',
-          day_factor: Number(
-            a.day_factor ?? dayFactorByStatus(a.status || 'Hadir')
-          ),
-          daily_rate: Number(a.daily_rate || 0),
-          note: a.note || '',
-        }))
-        .filter((r) => r.project_id);
-      if (rowsAtt.length) {
-        const { error } = await supabase
-          .from('wakos_attendance')
-          .insert(rowsAtt);
-        if (error) throw error;
-      }
-    }
-
-    if (dList.length) {
-      const rowsDoc = dList
-        .map((d) => ({
-          project_id: projectIdMap.get(d.project_id || d.pid) || fallbackPid,
-          user_id: state.user.id,
-          date: d.date || today(),
-          title: d.title || 'Dokumentasi',
-          location_note: d.location_note || '',
-          photo_url: d.photo_url || '',
-          photo_data: d.photo_data || '',
-          description: d.description || '',
-        }))
-        .filter((r) => r.project_id);
-      if (rowsDoc.length) {
-        const { error } = await supabase
-          .from('wakos_documentation')
-          .insert(rowsDoc);
-        if (error) throw error;
-      }
-    }
-
-    if (eList.length) {
-      const rowsExp = eList
-        .map((x) => ({
-          project_id: projectIdMap.get(x.project_id || x.pid) || fallbackPid,
-          user_id: state.user.id,
-          date: x.date || today(),
-          category: x.category || 'Lain-lain',
-          description: x.description || x.desc || 'Pengeluaran',
-          amount: Number(x.amount || 0),
-          note: x.note || '',
-        }))
-        .filter((r) => r.project_id);
-      if (rowsExp.length) {
-        const { error } = await supabase.from('wakos_expenses').insert(rowsExp);
-        if (error) throw error;
-      }
-    }
-
-    if (wList.length) {
-      const rowsWk = wList
-        .map((w) => ({
-          project_id: projectIdMap.get(w.project_id || w.pid) || fallbackPid,
-          user_id: state.user.id,
-          name: w.name || 'Pekerja',
-          role: w.role || '',
-          rate: Number(w.rate || 0),
-          phone: w.phone || '',
-        }))
-        .filter((r) => r.project_id);
-      if (rowsWk.length) {
-        const { error } = await supabase.from('wakos_workers').insert(rowsWk);
-        if (error) throw error;
-      }
-    }
-
-    if (prList.length) {
-      const rowsPr = prList
-        .map((pr) => ({
-          project_id: projectIdMap.get(pr.project_id || pr.pid) || fallbackPid,
-          user_id: state.user.id,
-          date: pr.date || today(),
-          percent: Number(pr.percent || 0),
-          work: pr.work || '',
-          issue: pr.issue || '',
-        }))
-        .filter((r) => r.project_id);
-      if (rowsPr.length) {
-        const { error } = await supabase.from('wakos_progress').insert(rowsPr);
-        if (error) throw error;
-      }
-    }
-
-    await loadAllData();
-    alert('Backup berhasil dipulihkan ke Supabase.');
-  } catch (err) {
-    alert('Gagal memulihkan backup: ' + (err.message || 'File tidak valid'));
+function showAuthError(msg) {
+  const box = $('authError');
+  if (!msg) {
+    box.textContent = '';
+    box.classList.add('hidden');
+    return;
   }
-});
-
-$('loginForm').addEventListener('submit', async (e) => {
-  e.preventDefault();
-  $('authError').classList.add('hidden');
-  $('loginSubmitBtn').disabled = true;
-  $('loginSubmitBtn').textContent = 'Memproses...';
-
-  const { error } = await supabase.auth.signInWithPassword({
-    email: $('loginEmail').value.trim(),
-    password: $('loginPassword').value,
-  });
-
-  $('loginSubmitBtn').disabled = false;
-  $('loginSubmitBtn').textContent = 'Masuk';
-
-  if (error) {
-    $('authError').textContent = 'Login gagal: ' + error.message;
-    $('authError').classList.remove('hidden');
-  }
-});
-
-$('logoutBtn').addEventListener('click', async () => {
-  await supabase.auth.signOut();
-});
+  box.textContent = msg;
+  box.classList.remove('hidden');
+}
 
 function syncSessionUI(user) {
   state.user = user || null;
-  const loggedIn = Boolean(user);
-
+  const loggedIn = Boolean(state.user);
   $('authScreen').classList.toggle('hidden', loggedIn);
   $('appScreen').classList.toggle('hidden', !loggedIn);
-
   $('userEmailBadge').classList.toggle('hidden', !loggedIn);
   $('exportBtn').classList.toggle('hidden', !loggedIn);
   $('importBtn').classList.toggle('hidden', !loggedIn);
   $('logoutBtn').classList.toggle('hidden', !loggedIn);
 
   if (loggedIn) {
-    $('userEmailBadge').textContent = user.email || 'Akun aktif';
+    $('userEmailBadge').textContent = state.user.email || 'Akun aktif';
     loadAllData();
   } else {
     state.projects = [];
     state.materials = [];
-    state.attendance = [];
-    state.documentation = [];
     state.expenses = [];
     state.workers = [];
+    state.attendance = [];
+    state.documentation = [];
     state.progress = [];
-    render();
+    $('userEmailBadge').textContent = '';
   }
 }
 
-const { data: sessionData } = await supabase.auth.getSession();
-syncSessionUI(sessionData.session?.user || null);
+$('loginForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  showAuthError('');
+  $('loginSubmitBtn').disabled = true;
+  $('loginSubmitBtn').textContent = 'Memeriksa akun...';
+
+  const email = $('loginEmail').value.trim();
+  const password = $('loginPassword').value;
+  const { data, error } = await supabase.auth.signInWithPassword({
+    email,
+    password,
+  });
+
+  $('loginSubmitBtn').disabled = false;
+  $('loginSubmitBtn').textContent = 'Masuk';
+
+  if (error) {
+    showAuthError('Gagal masuk: ' + error.message);
+    return;
+  }
+  syncSessionUI(data.session?.user || null);
+});
+
+$('logoutBtn').addEventListener('click', async () => {
+  await supabase.auth.signOut();
+  syncSessionUI(null);
+});
+
+$('exportBtn').addEventListener('click', () => {
+  const backup = {
+    exported_at: new Date().toISOString(),
+    projects: state.projects,
+    materials: state.materials,
+    expenses: state.expenses,
+    workers: state.workers,
+    attendance: state.attendance,
+    documentation: state.documentation,
+    progress: state.progress,
+  };
+  const blob = new Blob([JSON.stringify(backup, null, 2)], {
+    type: 'application/json',
+  });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `wakos-building-backup-${today()}.json`;
+  a.click();
+  URL.revokeObjectURL(url);
+});
+
+$('importBtn').addEventListener('click', () => {
+  $('importFile').value = '';
+  $('importFile').click();
+});
+
+$('importFile').addEventListener('change', async (e) => {
+  const file = e.target.files[0];
+  if (!file || !state.user) return;
+  try {
+    const raw = await file.text();
+    const parsed = JSON.parse(raw);
+
+    for (const p of parsed.projects || []) {
+      const { data: created, error } = await supabase
+        .from('wakos_projects')
+        .insert({
+          user_id: state.user.id,
+          name: p.name,
+          client: p.client || '',
+          location: p.location || '',
+          contractor: p.contractor || '',
+          budget: Number(p.budget || 0),
+          start_date: p.start_date || null,
+          end_date: p.end_date || null,
+          status: p.status || 'Berjalan',
+          notes: p.notes || '',
+        })
+        .select()
+        .single();
+      if (error) throw error;
+
+      const oldId = p.id;
+      const newId = created.id;
+
+      for (const m of (parsed.materials || []).filter(
+        (x) => x.project_id === oldId
+      )) {
+        await supabase.from('wakos_materials').insert({
+          project_id: newId,
+          user_id: state.user.id,
+          date: m.date,
+          type: m.type,
+          name: m.name,
+          qty: Number(m.qty || 0),
+          unit: m.unit,
+          price: Number(m.price || 0),
+          condition_status: m.condition_status || '',
+          note: m.note || '',
+        });
+      }
+
+      for (const ex of (parsed.expenses || []).filter(
+        (x) => x.project_id === oldId
+      )) {
+        await supabase.from('wakos_expenses').insert({
+          project_id: newId,
+          user_id: state.user.id,
+          date: ex.date,
+          category: ex.category,
+          description: ex.description,
+          amount: Number(ex.amount || 0),
+          note: ex.note || '',
+        });
+      }
+
+      for (const w of (parsed.workers || []).filter(
+        (x) => x.project_id === oldId
+      )) {
+        await supabase.from('wakos_workers').insert({
+          project_id: newId,
+          user_id: state.user.id,
+          name: w.name,
+          role: w.role || '',
+          rate: Number(w.rate || 0),
+          phone: w.phone || '',
+        });
+      }
+
+      for (const a of (parsed.attendance || []).filter(
+        (x) => x.project_id === oldId
+      )) {
+        await supabase.from('wakos_attendance').insert({
+          project_id: newId,
+          user_id: state.user.id,
+          date: a.date,
+          worker_name: a.worker_name,
+          status: a.status,
+          day_factor: Number(a.day_factor ?? dayFactorByStatus(a.status)),
+          daily_rate: Number(a.daily_rate || 0),
+          note: a.note || '',
+        });
+      }
+
+      for (const d of (parsed.documentation || []).filter(
+        (x) => x.project_id === oldId
+      )) {
+        await supabase.from('wakos_documentation').insert({
+          project_id: newId,
+          user_id: state.user.id,
+          date: d.date,
+          title: d.title,
+          location_note: d.location_note || '',
+          photo_url: d.photo_url || '',
+          photo_data: d.photo_data || '',
+          description: d.description || '',
+        });
+      }
+
+      for (const pr of (parsed.progress || []).filter(
+        (x) => x.project_id === oldId
+      )) {
+        await supabase.from('wakos_progress').insert({
+          project_id: newId,
+          user_id: state.user.id,
+          date: pr.date,
+          percent: Number(pr.percent || 0),
+          work: pr.work || '',
+          issue: pr.issue || '',
+        });
+      }
+    }
+
+    await loadAllData();
+    alert('Data berhasil dipulihkan ke Supabase.');
+  } catch (err) {
+    alert('Gagal memulihkan data: ' + (err.message || err));
+  }
+});
 
 supabase.auth.onAuthStateChange((_event, session) => {
   syncSessionUI(session?.user || null);
 });
+
+async function initAuthSession() {
+  const { data: sessionData } = await supabase.auth.getSession();
+  syncSessionUI(sessionData.session?.user || null);
+}
+
+initAuthSession();
