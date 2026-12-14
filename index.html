@@ -1,0 +1,1072 @@
+<!DOCTYPE html>
+<html lang="id">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>WAKOS BUILDING ADMIN</title>
+    <style>
+      :root {
+        --navy: #14243a;
+        --blue: #2457d6;
+        --bg: #f3f6fb;
+        --ink: #17243a;
+        --muted: #718096;
+        --line: #e4eaf2;
+        --green: #16865b;
+        --amber: #b4690e;
+        --red: #c44949;
+        --card: #fff;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: var(--bg);
+        font: 14px/1.5 Inter, system-ui, -apple-system, Segoe UI, Arial,
+          sans-serif;
+        color: var(--ink);
+      }
+      header {
+        background: linear-gradient(120deg, #14243a, #234b83);
+        color: white;
+        padding: 20px max(18px, calc((100% - 1240px) / 2));
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 16px;
+        flex-wrap: wrap;
+      }
+      .brand {
+        display: flex;
+        gap: 12px;
+        align-items: center;
+      }
+      .logo {
+        width: 44px;
+        height: 44px;
+        border-radius: 13px;
+        background: #ffffff20;
+        display: grid;
+        place-items: center;
+        font-size: 23px;
+      }
+      .brand h1 {
+        font-size: 18px;
+        margin: 0;
+        letter-spacing: 0.4px;
+      }
+      .brand p {
+        margin: 2px 0 0;
+        color: #d6e2f5;
+        font-size: 12px;
+      }
+      header .actions {
+        display: flex;
+        gap: 8px;
+        flex-wrap: wrap;
+        align-items: center;
+      }
+      .user-badge {
+        font-size: 12px;
+        color: #e2ecfb;
+        padding: 6px 10px;
+        border-radius: 8px;
+        background: #ffffff14;
+      }
+      button,
+      .btn {
+        border: 0;
+        border-radius: 9px;
+        padding: 10px 13px;
+        font-weight: 650;
+        cursor: pointer;
+        background: var(--blue);
+        color: white;
+        font-size: 13px;
+      }
+      button:disabled {
+        opacity: 0.6;
+        cursor: not-allowed;
+      }
+      button.secondary {
+        background: #edf2fa;
+        color: #28415f;
+      }
+      button.ghost {
+        background: #ffffff1c;
+        color: white;
+        border: 1px solid #ffffff40;
+      }
+      button.danger {
+        background: #fff0f0;
+        color: var(--red);
+      }
+      button.small {
+        padding: 6px 9px;
+        font-size: 12px;
+      }
+      main {
+        max-width: 1240px;
+        margin: 22px auto;
+        padding: 0 18px 45px;
+      }
+      .auth-wrap {
+        max-width: 420px;
+        margin: 36px auto;
+      }
+      .projectbar {
+        display: flex;
+        gap: 12px;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        margin-bottom: 17px;
+      }
+      .projectbar select {
+        min-width: 250px;
+      }
+      select,
+      input,
+      textarea {
+        width: 100%;
+        border: 1px solid #d9e1ec;
+        border-radius: 9px;
+        padding: 10px 11px;
+        background: white;
+        color: var(--ink);
+        font: inherit;
+        min-width: 0;
+      }
+      label {
+        display: block;
+        font-size: 12px;
+        color: #596a80;
+        font-weight: 700;
+        margin: 0 0 5px;
+      }
+      .field {
+        margin-bottom: 12px;
+      }
+      .muted {
+        color: var(--muted);
+      }
+      .smalltxt {
+        font-size: 12px;
+        color: var(--muted);
+      }
+      .tabs {
+        display: flex;
+        gap: 7px;
+        overflow: auto;
+        padding: 4px 0 14px;
+      }
+      .tabs button {
+        white-space: nowrap;
+        background: #e8edf5;
+        color: #52647d;
+      }
+      .tabs button.active {
+        background: var(--navy);
+        color: white;
+      }
+      .cards {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 13px;
+        margin-bottom: 15px;
+      }
+      .card,
+      .panel {
+        background: var(--card);
+        border: 1px solid var(--line);
+        border-radius: 14px;
+        padding: 16px;
+        box-shadow: 0 3px 12px #1d35570a;
+      }
+      .metric .label {
+        font-size: 12px;
+        color: var(--muted);
+        font-weight: 650;
+      }
+      .metric strong {
+        display: block;
+        font-size: 22px;
+        margin: 5px 0 1px;
+        letter-spacing: -0.5px;
+      }
+      .metric .hint {
+        font-size: 11px;
+        color: var(--muted);
+      }
+      .two {
+        display: grid;
+        grid-template-columns: 1.15fr 0.85fr;
+        gap: 14px;
+      }
+      .panel h2 {
+        font-size: 15px;
+        margin: 0 0 13px;
+      }
+      .panel h3 {
+        font-size: 14px;
+        margin: 18px 0 8px;
+      }
+      .panelhead {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 10px;
+        margin-bottom: 12px;
+        flex-wrap: wrap;
+      }
+      .panelhead h2 {
+        margin: 0;
+      }
+      .progress {
+        height: 9px;
+        background: #edf1f6;
+        border-radius: 20px;
+        overflow: hidden;
+      }
+      .progress span {
+        display: block;
+        height: 100%;
+        background: linear-gradient(90deg, #2457d6, #4c91e8);
+        border-radius: 20px;
+      }
+      table {
+        border-collapse: collapse;
+        width: 100%;
+        font-size: 13px;
+      }
+      th,
+      td {
+        text-align: left;
+        padding: 10px 8px;
+        border-bottom: 1px solid var(--line);
+        vertical-align: top;
+      }
+      th {
+        font-size: 11px;
+        text-transform: uppercase;
+        letter-spacing: 0.4px;
+        color: #78879a;
+        background: #f8fafd;
+      }
+      td.num,
+      th.num {
+        text-align: right;
+        white-space: nowrap;
+      }
+      .tablewrap {
+        overflow: auto;
+      }
+      .formgrid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 0 12px;
+      }
+      .full {
+        grid-column: 1 / -1;
+      }
+      .empty {
+        text-align: center;
+        padding: 28px;
+        color: var(--muted);
+      }
+      .pill {
+        display: inline-block;
+        padding: 3px 8px;
+        border-radius: 20px;
+        background: #eaf2ff;
+        color: #2457d6;
+        font-size: 11px;
+        font-weight: 700;
+      }
+      .pill-warn {
+        background: #fff5e6;
+        color: var(--amber);
+      }
+      .pill-ok {
+        background: #e8f8f1;
+        color: var(--green);
+      }
+      .notice {
+        background: #eef5ff;
+        border: 1px solid #cfe0fa;
+        color: #204275;
+        border-radius: 10px;
+        padding: 11px 13px;
+        font-size: 12px;
+        margin: 14px 0;
+      }
+      .alert-err {
+        background: #fff0f0;
+        border: 1px solid #f5c2c2;
+        color: var(--red);
+        border-radius: 9px;
+        padding: 10px 12px;
+        font-size: 12px;
+        margin-bottom: 12px;
+      }
+      .hidden {
+        display: none !important;
+      }
+      .positive {
+        color: var(--green);
+      }
+      .negative {
+        color: var(--red);
+      }
+      .reporthead {
+        display: flex;
+        justify-content: space-between;
+        gap: 10px;
+        align-items: center;
+        flex-wrap: wrap;
+      }
+      .stock-row {
+        display: flex;
+        justify-content: space-between;
+        gap: 10px;
+        padding: 8px 0;
+        border-bottom: 1px solid var(--line);
+        font-size: 13px;
+      }
+      .stock-row:last-child {
+        border-bottom: 0;
+      }
+      .doc-grid {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 14px;
+      }
+      .doc-card {
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        padding: 12px;
+        background: #fbfcfe;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+      .doc-img {
+        width: 100%;
+        height: 170px;
+        object-fit: cover;
+        border-radius: 9px;
+        background: #eef2f7;
+        border: 1px solid var(--line);
+      }
+      .doc-preview {
+        max-width: 240px;
+        max-height: 160px;
+        border-radius: 8px;
+        border: 1px solid var(--line);
+        margin-top: 6px;
+      }
+      @media (max-width: 900px) {
+        .doc-grid {
+          grid-template-columns: repeat(2, 1fr);
+        }
+      }
+      @media (max-width: 850px) {
+        .cards {
+          grid-template-columns: repeat(2, 1fr);
+        }
+        .two {
+          grid-template-columns: 1fr;
+        }
+      }
+      @media (max-width: 560px) {
+        .doc-grid {
+          grid-template-columns: 1fr;
+        }
+        main {
+          padding: 0 12px 35px;
+          margin-top: 14px;
+        }
+        .cards {
+          gap: 8px;
+        }
+        .card,
+        .panel {
+          padding: 12px;
+        }
+        .metric strong {
+          font-size: 18px;
+        }
+        header {
+          padding: 16px 14px;
+        }
+        .formgrid {
+          grid-template-columns: 1fr;
+        }
+        .full {
+          grid-column: auto;
+        }
+        th,
+        td {
+          padding: 8px 6px;
+        }
+      }
+      @media print {
+        header,
+        .tabs,
+        .projectbar,
+        .no-print,
+        form button,
+        .actions,
+        .notice {
+          display: none !important;
+        }
+        body {
+          background: white;
+        }
+        .panel,
+        .card {
+          box-shadow: none;
+          break-inside: avoid;
+        }
+        main {
+          max-width: none;
+          margin: 0;
+          padding: 0;
+        }
+        .hidden {
+          display: none !important;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div class="brand">
+        <div class="logo">🏗️</div>
+        <div>
+          <h1>WAKOS BUILDING ADMIN</h1>
+          <p>Administrasi proyek konstruksi • Material, hadir & dokumentasi</p>
+        </div>
+      </div>
+      <div class="actions">
+        <span class="user-badge hidden" id="userEmailBadge"></span>
+        <button class="ghost hidden" id="exportBtn">Backup data</button>
+        <button class="ghost hidden" id="importBtn">Pulihkan data</button>
+        <button class="ghost hidden" id="logoutBtn">Keluar</button>
+        <input type="file" id="importFile" accept="application/json" hidden />
+      </div>
+    </header>
+
+    <main>
+      <section id="authScreen" class="auth-wrap">
+        <div class="panel">
+          <h2>Masuk ke WAKOS BUILDING ADMIN</h2>
+          <p class="smalltxt">
+            Gunakan akun email dan kata sandi yang terdaftar di Supabase untuk
+            menyinkronkan data lintas HP dan laptop.
+          </p>
+          <div id="authError" class="alert-err hidden"></div>
+          <form id="loginForm">
+            <div class="field">
+              <label>Email</label>
+              <input
+                id="loginEmail"
+                type="email"
+                required
+                placeholder="nama@email.com"
+              />
+            </div>
+            <div class="field">
+              <label>Kata sandi</label>
+              <input
+                id="loginPassword"
+                type="password"
+                required
+                placeholder="••••••••"
+              />
+            </div>
+            <button type="submit" id="loginSubmitBtn" style="width: 100%">
+              Masuk
+            </button>
+          </form>
+        </div>
+      </section>
+
+      <div id="appScreen" class="hidden">
+        <div class="projectbar">
+          <div>
+            <div class="smalltxt">PROYEK AKTIF</div>
+            <select id="projectSelect"></select>
+          </div>
+          <div class="no-print">
+            <button id="newProjectBtn">＋ Proyek baru</button>
+          </div>
+        </div>
+
+        <nav class="tabs no-print" id="tabs">
+          <button class="active" data-tab="dashboard">Ringkasan</button>
+          <button data-tab="projects">Data proyek</button>
+          <button data-tab="materials">Material & total</button>
+          <button data-tab="attendance">Daftar hadir</button>
+          <button data-tab="documentation">Dokumentasi</button>
+          <button data-tab="expenses">Pengeluaran</button>
+          <button data-tab="workers">Anggota kerja</button>
+          <button data-tab="progress">Progres harian</button>
+          <button data-tab="reports">Laporan cetak</button>
+        </nav>
+
+        <section id="dashboard" class="page">
+          <div class="cards">
+            <div class="card metric">
+              <div class="label">Nilai anggaran</div>
+              <strong id="mBudget">Rp0</strong>
+              <div class="hint">Anggaran proyek</div>
+            </div>
+            <div class="card metric">
+              <div class="label">Total pengeluaran</div>
+              <strong id="mExpense">Rp0</strong>
+              <div class="hint">Transaksi pengeluaran tercatat</div>
+            </div>
+            <div class="card metric">
+              <div class="label">Sisa anggaran</div>
+              <strong id="mBalance">Rp0</strong>
+              <div class="hint">Anggaran dikurangi pengeluaran</div>
+            </div>
+            <div class="card metric">
+              <div class="label">Progres pekerjaan</div>
+              <strong id="mProgress">0%</strong>
+              <div class="hint">Progres terakhir dicatat</div>
+            </div>
+          </div>
+
+          <div class="two">
+            <div class="panel">
+              <div class="panelhead">
+                <h2>Informasi proyek</h2>
+                <span class="pill" id="projectStatus">Berjalan</span>
+              </div>
+              <div id="projectSummary" class="muted">
+                Belum ada data proyek.
+              </div>
+              <div style="margin-top: 16px">
+                <div class="panelhead">
+                  <b>Realisasi anggaran</b>
+                  <b id="budgetPercent">0%</b>
+                </div>
+                <div class="progress">
+                  <span id="budgetBar" style="width: 0%"></span>
+                </div>
+              </div>
+            </div>
+
+            <div class="panel">
+              <h2>Ringkasan material & kehadiran</h2>
+              <div id="materialSummary" class="muted">
+                Belum ada catatan material.
+              </div>
+            </div>
+          </div>
+
+          <div class="panel" style="margin-top: 14px">
+            <div class="panelhead">
+              <h2>Aktivitas terbaru</h2>
+              <button class="secondary small" id="goReportsBtn">
+                Buka laporan cetak
+              </button>
+            </div>
+            <div id="recentActivity"></div>
+          </div>
+        </section>
+
+        <section id="projects" class="page hidden">
+          <div class="panel">
+            <h2>Tambah proyek baru</h2>
+            <form id="projectForm">
+              <div class="formgrid">
+                <div class="field">
+                  <label>Nama proyek *</label
+                  ><input
+                    id="pName"
+                    required
+                    placeholder="Contoh: Rehabilitasi Ruang Kelas"
+                  />
+                </div>
+                <div class="field">
+                  <label>Nama pemilik / pemberi kerja</label
+                  ><input id="pClient" placeholder="Nama instansi atau klien" />
+                </div>
+                <div class="field">
+                  <label>Lokasi proyek</label
+                  ><input
+                    id="pLocation"
+                    placeholder="Desa, kecamatan, kabupaten"
+                  />
+                </div>
+                <div class="field">
+                  <label>Kontraktor / pelaksana</label
+                  ><input id="pContractor" placeholder="Nama pelaksana" />
+                </div>
+                <div class="field">
+                  <label>Nilai anggaran (Rp)</label
+                  ><input
+                    id="pBudget"
+                    type="number"
+                    min="0"
+                    step="1000"
+                    placeholder="0"
+                  />
+                </div>
+                <div class="field">
+                  <label>Tanggal mulai</label><input id="pStart" type="date" />
+                </div>
+                <div class="field">
+                  <label>Target selesai</label><input id="pEnd" type="date" />
+                </div>
+                <div class="field">
+                  <label>Status</label>
+                  <select id="pStatus">
+                    <option>Berjalan</option>
+                    <option>Persiapan</option>
+                    <option>Selesai</option>
+                    <option>Ditunda</option>
+                  </select>
+                </div>
+                <div class="field full">
+                  <label>Catatan proyek</label
+                  ><textarea
+                    id="pNotes"
+                    rows="2"
+                    placeholder="Catatan tambahan"
+                  ></textarea>
+                </div>
+              </div>
+              <button type="submit">Simpan data proyek</button>
+            </form>
+          </div>
+        </section>
+
+        <section id="materials" class="page hidden">
+          <div class="panel">
+            <h2>Input material (Masuk / Pembongkaran / Keluar)</h2>
+            <form id="materialForm">
+              <div class="formgrid">
+                <div class="field">
+                  <label>Tanggal *</label
+                  ><input id="matDate" type="date" required />
+                </div>
+                <div class="field">
+                  <label>Jenis catatan material *</label>
+                  <select id="matType">
+                    <option value="Masuk">Material masuk</option>
+                    <option value="Pembongkaran">Material pembongkaran</option>
+                    <option value="Keluar">Material keluar / terpakai</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label>Nama material *</label
+                  ><input
+                    id="matName"
+                    required
+                    placeholder="Semen, kaso, genteng, besi..."
+                  />
+                </div>
+                <div class="field">
+                  <label>Jumlah *</label
+                  ><input
+                    id="matQty"
+                    type="number"
+                    min="0.01"
+                    step="any"
+                    required
+                    placeholder="0"
+                  />
+                </div>
+                <div class="field">
+                  <label>Satuan</label>
+                  <select id="matUnit">
+                    <option>sak</option>
+                    <option>batang</option>
+                    <option>m³</option>
+                    <option>rit</option>
+                    <option>kg</option>
+                    <option>lembar</option>
+                    <option>buah</option>
+                    <option>liter</option>
+                    <option>unit</option>
+                    <option>meter</option>
+                    <option>paket</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label>Harga / taksiran satuan (Rp)</label
+                  ><input
+                    id="matPrice"
+                    type="number"
+                    min="0"
+                    step="100"
+                    placeholder="0"
+                  />
+                </div>
+                <div class="field full">
+                  <label>Kondisi / berita acara pembongkaran</label>
+                  <input
+                    id="matCondition"
+                    placeholder="Contoh: Layak pakai, Rusak ringan, Rusak berat, atau Disimpan di gudang"
+                  />
+                </div>
+                <div class="field full">
+                  <label>Pemasok / lokasi asal / keterangan</label
+                  ><input
+                    id="matNote"
+                    placeholder="Nama toko, titik pembongkaran, nomor nota, atau keterangan"
+                  />
+                </div>
+              </div>
+              <button type="submit">＋ Simpan catatan material</button>
+            </form>
+          </div>
+
+          <div class="panel" style="margin-top: 14px">
+            <div class="panelhead">
+              <h2>Total keseluruhan tiap material</h2>
+              <span class="smalltxt" id="matSummaryCount"></span>
+            </div>
+            <div class="tablewrap" id="materialTotalTable"></div>
+          </div>
+
+          <div class="panel" style="margin-top: 14px">
+            <div class="panelhead">
+              <h2>Daftar material masuk</h2>
+              <span class="smalltxt" id="matInCount"></span>
+            </div>
+            <div class="tablewrap" id="materialInTable"></div>
+          </div>
+
+          <div class="panel" style="margin-top: 14px">
+            <div class="panelhead">
+              <h2>Daftar material pembongkaran</h2>
+              <span class="smalltxt" id="matDemolishCount"></span>
+            </div>
+            <div class="tablewrap" id="materialDemolishTable"></div>
+          </div>
+
+          <div class="panel" style="margin-top: 14px">
+            <div class="panelhead">
+              <h2>Daftar material keluar / terpakai</h2>
+              <span class="smalltxt" id="matOutCount"></span>
+            </div>
+            <div class="tablewrap" id="materialOutTable"></div>
+          </div>
+        </section>
+
+        <section id="attendance" class="page hidden">
+          <div class="panel">
+            <h2>Catat daftar hadir anggota kerja</h2>
+            <form id="attendanceForm">
+              <div class="formgrid">
+                <div class="field">
+                  <label>Tanggal *</label
+                  ><input id="attDate" type="date" required />
+                </div>
+                <div class="field">
+                  <label>Pilih anggota kerja *</label>
+                  <select id="attWorkerSelect">
+                    <option value="">-- Pilih pekerja terdaftar --</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label>Nama anggota kerja *</label
+                  ><input
+                    id="attName"
+                    required
+                    placeholder="Nama pekerja / tukang"
+                  />
+                </div>
+                <div class="field">
+                  <label>Status kehadiran *</label>
+                  <select id="attStatus">
+                    <option value="Hadir">Hadir (1 hari)</option>
+                    <option value="Setengah Hari">
+                      Setengah Hari (0,5 hari)
+                    </option>
+                    <option value="Izin">Izin (0 hari)</option>
+                    <option value="Sakit">Sakit (0 hari)</option>
+                    <option value="Alfa">Alfa (0 hari)</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label>Tarif upah / hari (Rp)</label
+                  ><input
+                    id="attRate"
+                    type="number"
+                    min="0"
+                    step="1000"
+                    placeholder="0"
+                  />
+                </div>
+                <div class="field">
+                  <label>Catatan kehadiran</label
+                  ><input
+                    id="attNote"
+                    placeholder="Lembur, area kerja, atau keterangan"
+                  />
+                </div>
+              </div>
+              <button type="submit">＋ Simpan daftar hadir</button>
+            </form>
+          </div>
+
+          <div class="panel" style="margin-top: 14px">
+            <div class="panelhead">
+              <h2>Riwayat daftar hadir</h2>
+              <span class="smalltxt" id="attSummaryText"></span>
+            </div>
+            <div class="tablewrap" id="attendanceTable"></div>
+          </div>
+        </section>
+
+        <section id="documentation" class="page hidden">
+          <div class="panel">
+            <h2>Tambah dokumentasi proyek</h2>
+            <form id="docForm">
+              <div class="formgrid">
+                <div class="field">
+                  <label>Tanggal *</label
+                  ><input id="docDate" type="date" required />
+                </div>
+                <div class="field">
+                  <label>Judul dokumentasi *</label
+                  ><input
+                    id="docTitle"
+                    required
+                    placeholder="Contoh: Pembongkaran atap lama / Pengecoran ring balok"
+                  />
+                </div>
+                <div class="field">
+                  <label>Lokasi / titik foto</label
+                  ><input
+                    id="docLocation"
+                    placeholder="Contoh: Sisi timur / Ruang kelas A"
+                  />
+                </div>
+                <div class="field">
+                  <label>Tautan foto / album (opsional)</label
+                  ><input id="docUrl" type="url" placeholder="https://..." />
+                </div>
+                <div class="field full">
+                  <label>Unggah foto dokumentasi (otomatis dikompresi)</label>
+                  <input id="docFile" type="file" accept="image/*" />
+                  <div class="smalltxt">
+                    Foto akan dikompresi otomatis sebelum disimpan agar ringan.
+                  </div>
+                  <img
+                    id="docPreview"
+                    class="doc-preview hidden"
+                    alt="Pratinjau foto"
+                  />
+                </div>
+                <div class="field full">
+                  <label>Uraian / keterangan dokumentasi</label
+                  ><textarea
+                    id="docDesc"
+                    rows="2"
+                    placeholder="Jelaskan kondisi atau hasil pekerjaan yang didokumentasikan"
+                  ></textarea>
+                </div>
+              </div>
+              <button type="submit" id="docSubmitBtn">
+                ＋ Simpan dokumentasi
+              </button>
+            </form>
+          </div>
+
+          <div class="panel" style="margin-top: 14px">
+            <div class="panelhead">
+              <h2>Galeri & catatan dokumentasi</h2>
+              <span class="smalltxt" id="docCount"></span>
+            </div>
+            <div id="docList" class="doc-grid"></div>
+          </div>
+        </section>
+
+        <section id="expenses" class="page hidden">
+          <div class="panel">
+            <h2>Catat pengeluaran proyek</h2>
+            <form id="expenseForm">
+              <div class="formgrid">
+                <div class="field">
+                  <label>Tanggal *</label
+                  ><input id="eDate" type="date" required />
+                </div>
+                <div class="field">
+                  <label>Kategori</label>
+                  <select id="eCategory">
+                    <option>Material</option>
+                    <option>Upah pekerja</option>
+                    <option>Pembongkaran</option>
+                    <option>Transportasi</option>
+                    <option>Sewa alat</option>
+                    <option>Konsumsi</option>
+                    <option>Operasional</option>
+                    <option>Lain-lain</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label>Uraian pengeluaran *</label
+                  ><input
+                    id="eDesc"
+                    required
+                    placeholder="Contoh: Pembayaran upah mingguan / pembelian semen"
+                  />
+                </div>
+                <div class="field">
+                  <label>Jumlah (Rp) *</label
+                  ><input
+                    id="eAmount"
+                    type="number"
+                    min="1"
+                    required
+                    placeholder="0"
+                  />
+                </div>
+                <div class="field full">
+                  <label>Nomor bukti / keterangan</label
+                  ><input
+                    id="eNote"
+                    placeholder="Nomor kuitansi, nota, atau catatan"
+                  />
+                </div>
+              </div>
+              <button type="submit">＋ Simpan pengeluaran</button>
+            </form>
+          </div>
+          <div class="panel" style="margin-top: 14px">
+            <div class="panelhead">
+              <h2>Daftar pengeluaran</h2>
+              <span class="smalltxt" id="expenseTotal"></span>
+            </div>
+            <div class="tablewrap" id="expenseTable"></div>
+          </div>
+        </section>
+
+        <section id="workers" class="page hidden">
+          <div class="panel">
+            <h2>Data anggota kerja</h2>
+            <form id="workerForm">
+              <div class="formgrid">
+                <div class="field">
+                  <label>Nama anggota kerja *</label
+                  ><input id="wName" required placeholder="Nama lengkap" />
+                </div>
+                <div class="field">
+                  <label>Peran / keahlian</label
+                  ><input
+                    id="wRole"
+                    placeholder="Tukang batu, kepala tukang, pekerja bongkar, buruh..."
+                  />
+                </div>
+                <div class="field">
+                  <label>Upah per hari (Rp)</label
+                  ><input
+                    id="wRate"
+                    type="number"
+                    min="0"
+                    step="1000"
+                    placeholder="0"
+                  />
+                </div>
+                <div class="field">
+                  <label>Nomor HP (opsional)</label
+                  ><input id="wPhone" type="tel" placeholder="08..." />
+                </div>
+              </div>
+              <button type="submit">＋ Tambah anggota kerja</button>
+            </form>
+          </div>
+          <div class="panel" style="margin-top: 14px">
+            <h2>Daftar anggota kerja</h2>
+            <div class="tablewrap" id="workerTable"></div>
+          </div>
+        </section>
+
+        <section id="progress" class="page hidden">
+          <div class="panel">
+            <h2>Catatan progres harian</h2>
+            <form id="progressForm">
+              <div class="formgrid">
+                <div class="field">
+                  <label>Tanggal *</label
+                  ><input id="prDate" type="date" required />
+                </div>
+                <div class="field">
+                  <label>Progres kumulatif (%) *</label
+                  ><input
+                    id="prPercent"
+                    type="number"
+                    min="0"
+                    max="100"
+                    step="0.1"
+                    required
+                    placeholder="Contoh: 25"
+                  />
+                </div>
+                <div class="field full">
+                  <label>Pekerjaan yang dilaksanakan *</label
+                  ><textarea
+                    id="prWork"
+                    rows="2"
+                    required
+                    placeholder="Uraikan pekerjaan hari ini"
+                  ></textarea>
+                </div>
+                <div class="field full">
+                  <label>Kendala / catatan</label
+                  ><textarea
+                    id="prIssue"
+                    rows="2"
+                    placeholder="Cuaca, keterlambatan material, dan lain-lain"
+                  ></textarea>
+                </div>
+              </div>
+              <button type="submit">＋ Simpan progres</button>
+            </form>
+          </div>
+          <div class="panel" style="margin-top: 14px">
+            <h2>Riwayat progres</h2>
+            <div id="progressTable" class="tablewrap"></div>
+          </div>
+        </section>
+
+        <section id="reports" class="page hidden">
+          <div class="panel">
+            <div class="reporthead">
+              <div>
+                <h2 style="margin: 0">Laporan administrasi proyek</h2>
+                <div class="smalltxt">
+                  Siap dicetak atau disimpan sebagai PDF melalui browser.
+                </div>
+              </div>
+              <button id="printBtn">Cetak / Simpan PDF</button>
+            </div>
+            <div id="reportContent" style="margin-top: 18px"></div>
+          </div>
+        </section>
+
+        <div class="notice">
+          Data tersimpan di Supabase (tabel <b>wakos_*</b>) sehingga dapat
+          diakses dari HP dan laptop dengan akun yang sama. Lakukan
+          <b>Backup data</b> JSON secara berkala sebagai cadangan tambahan.
+        </div>
+      </div>
+
+      <div class="smalltxt" style="text-align: center">
+        WAKOS DIGITAL ADMINISTRATION CENTER • Data proyek adalah tanggung jawab
+        pengguna. Pastikan setiap transaksi dan dokumentasi diperiksa
+        kebenarannya.
+      </div>
+    </main>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
