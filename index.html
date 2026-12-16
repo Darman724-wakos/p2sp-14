@@ -256,6 +256,11 @@
         color: #78879a;
         background: #f8fafd;
       }
+      tfoot th {
+        background: #f2f5fa;
+        color: var(--ink);
+        font-weight: 700;
+      }
       td.num,
       th.num {
         text-align: right;
@@ -817,6 +822,37 @@
               </div>
               <button type="submit">＋ Simpan daftar hadir</button>
             </form>
+          </div>
+
+          <div class="cards" style="margin-top: 14px">
+            <div class="card metric">
+              <div class="label">Total hari kerja</div>
+              <strong id="attTotalDaysCard">0 hari</strong>
+              <div class="hint">Akumulasi hari dari seluruh daftar hadir</div>
+            </div>
+            <div class="card metric">
+              <div class="label">Total uang tenaga kerja</div>
+              <strong id="attTotalWageCard">Rp0</strong>
+              <div class="hint">Berdasarkan jumlah hari × tarif/hari</div>
+            </div>
+            <div class="card metric">
+              <div class="label">Jumlah hari tercatat</div>
+              <strong id="attDayCountCard">0 tanggal</strong>
+              <div class="hint">Rekap harian daftar hadir</div>
+            </div>
+            <div class="card metric">
+              <div class="label">Total entri kehadiran</div>
+              <strong id="attEntryCountCard">0 entri</strong>
+              <div class="hint">Catatan masuk, setengah hari, izin, dll.</div>
+            </div>
+          </div>
+
+          <div class="panel" style="margin-top: 14px">
+            <div class="panelhead">
+              <h2>Rekap daftar hadir per hari</h2>
+              <span class="smalltxt" id="attDailySummaryText"></span>
+            </div>
+            <div class="tablewrap" id="attendanceDailyTable"></div>
           </div>
 
           <div class="panel" style="margin-top: 14px">
