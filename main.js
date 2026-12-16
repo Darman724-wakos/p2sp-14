@@ -89,6 +89,32 @@ function dayFactorByStatus(status) {
   return 0;
 }
 
+function closeAttendanceEdit() {
+  if ($('editAttendancePanel')) $('editAttendancePanel').classList.add('hidden');
+  if ($('editAttendanceForm')) $('editAttendanceForm').reset();
+  if ($('editAttId')) $('editAttId').value = '';
+}
+
+function openAttendanceEdit(id) {
+  const item = state.attendance.find((x) => x.id === id);
+  if (!item || !$('editAttendancePanel')) return;
+  $('editAttId').value = item.id;
+  $('editAttDate').value = item.date || today();
+  $('editAttName').value = item.worker_name || '';
+  $('editAttStatus').value = item.status || 'Hadir';
+  $('editAttRate').value = Number(item.daily_rate || 0);
+  $('editAttNote').value = item.note || '';
+  $('editAttendancePanel').classList.remove('hidden');
+  $('editAttendancePanel').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+
+if ($('cancelEditAttBtn')) {
+  $('cancelEditAttBtn').addEventListener('click', closeAttendanceEdit);
+}
+if ($('cancelEditAttBtnBottom')) {
+  $('cancelEditAttBtnBottom').addEventListener('click', closeAttendanceEdit);
+}
+
 $('attWorkerSelect').addEventListener('change', (e) => {
   const w = state.workers.find((x) => x.id === e.target.value);
   if (w) {
@@ -136,8 +162,9 @@ $('docFile').addEventListener('change', async (e) => {
   }
 });
 
-function rows(arr, cols, empty, tableType) {
+function rows(arr, cols, empty, tableType, opts = {}) {
   if (!arr.length) return `<div class="empty">${empty}</div>`;
+  const editable = Boolean(opts.editable);
   return `
     <table>
       <thead>
@@ -159,9 +186,18 @@ function rows(arr, cols, empty, tableType) {
               )
               .join('')}
             <td class="no-print">
-              <button class="danger small" data-del-table="${tableType}" data-del-id="${esc(
+              <div class="act-btns">
+                ${
+                  editable
+                    ? `<button type="button" class="secondary small" data-edit-table="${tableType}" data-edit-id="${esc(
+                        x.id
+                      )}">Edit</button>`
+                    : ''
+                }
+                <button type="button" class="danger small" data-del-table="${tableType}" data-del-id="${esc(
               x.id
             )}">Hapus</button>
+              </div>
             </td>
           </tr>
         `
@@ -724,7 +760,8 @@ function render() {
       },
     ],
     'Belum ada catatan daftar hadir.',
-    'wakos_attendance'
+    'wakos_attendance',
+    { editable: true }
   );
 
   $('docCount').textContent = docs.length + ' dokumentasi';
@@ -764,7 +801,7 @@ function render() {
                 }
               </div>
               <div class="no-print" style="margin-top:auto">
-                <button class="danger small" data-del-table="wakos_documentation" data-del-id="${esc(
+                <button type="button" class="danger small" data-del-table="wakos_documentation" data-del-id="${esc(
                   d.id
                 )}">Hapus</button>
               </div>
@@ -1125,6 +1162,7 @@ async function loadAllData() {
 
 $('projectSelect').addEventListener('change', (e) => {
   setActiveProject(e.target.value);
+  closeAttendanceEdit();
   render();
 });
 
@@ -1210,6 +1248,46 @@ $('attendanceForm').addEventListener('submit', async (e) => {
   state.attendance.unshift(data);
   e.target.reset();
   $('attDate').value = today();
+  render();
+});
+
+$('editAttendanceForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  if (!state.user) return;
+  const id = $('editAttId').value;
+  if (!id) return;
+
+  const status = $('editAttStatus').value;
+  const payload = {
+    date: $('editAttDate').value,
+    worker_name: $('editAttName').value.trim(),
+    status,
+    day_factor: dayFactorByStatus(status),
+    daily_rate: Number($('editAttRate').value || 0),
+    note: $('editAttNote').value.trim(),
+  };
+
+  $('saveEditAttBtn').disabled = true;
+  $('saveEditAttBtn').textContent = 'Menyimpan...';
+
+  const { data, error } = await supabase
+    .from('wakos_attendance')
+    .update(payload)
+    .eq('id', id)
+    .select()
+    .single();
+
+  $('saveEditAttBtn').disabled = false;
+  $('saveEditAttBtn').textContent = 'Simpan perubahan';
+
+  if (error) {
+    return alert('Gagal memperbarui daftar hadir: ' + error.message);
+  }
+
+  state.attendance = state.attendance.map((item) =>
+    item.id === id ? { ...item, ...data } : item
+  );
+  closeAttendanceEdit();
   render();
 });
 
@@ -1316,6 +1394,16 @@ $('progressForm').addEventListener('submit', async (e) => {
 });
 
 document.addEventListener('click', async (e) => {
+  const editBtn = e.target.closest('button[data-edit-table]');
+  if (editBtn && state.user) {
+    const table = editBtn.dataset.editTable;
+    const id = editBtn.dataset.editId;
+    if (table === 'wakos_attendance') {
+      openAttendanceEdit(id);
+    }
+    return;
+  }
+
   const btn = e.target.closest('button[data-del-table]');
   if (!btn || !state.user) return;
   const table = btn.dataset.delTable;
@@ -1324,6 +1412,10 @@ document.addEventListener('click', async (e) => {
 
   const { error } = await supabase.from(table).delete().eq('id', id);
   if (error) return alert('Gagal menghapus data: ' + error.message);
+
+  if (table === 'wakos_attendance' && $('editAttId')?.value === id) {
+    closeAttendanceEdit();
+  }
 
   const keyMap = {
     wakos_materials: 'materials',
@@ -1365,6 +1457,7 @@ function syncSessionUI(user) {
     $('userEmailBadge').textContent = state.user.email || 'Akun aktif';
     loadAllData();
   } else {
+    closeAttendanceEdit();
     state.projects = [];
     state.materials = [];
     state.expenses = [];
