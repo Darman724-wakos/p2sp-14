@@ -108,6 +108,11 @@
         padding: 6px 9px;
         font-size: 12px;
       }
+      .act-btns {
+        display: flex;
+        gap: 6px;
+        flex-wrap: wrap;
+      }
       main {
         max-width: 1240px;
         margin: 22px auto;
@@ -821,6 +826,77 @@
                 </div>
               </div>
               <button type="submit">＋ Simpan daftar hadir</button>
+            </form>
+          </div>
+
+          <div class="panel hidden" id="editAttendancePanel" style="margin-top: 14px">
+            <div class="panelhead">
+              <h2>Edit catatan daftar hadir</h2>
+              <button
+                type="button"
+                class="secondary small"
+                id="cancelEditAttBtn"
+              >
+                Batal
+              </button>
+            </div>
+            <form id="editAttendanceForm">
+              <input id="editAttId" type="hidden" />
+              <div class="formgrid">
+                <div class="field">
+                  <label>Tanggal *</label
+                  ><input id="editAttDate" type="date" required />
+                </div>
+                <div class="field">
+                  <label>Nama anggota kerja *</label
+                  ><input
+                    id="editAttName"
+                    required
+                    placeholder="Nama pekerja / tukang"
+                  />
+                </div>
+                <div class="field">
+                  <label>Status kehadiran *</label>
+                  <select id="editAttStatus">
+                    <option value="Hadir">Hadir (1 hari)</option>
+                    <option value="Setengah Hari">
+                      Setengah Hari (0,5 hari)
+                    </option>
+                    <option value="Izin">Izin (0 hari)</option>
+                    <option value="Sakit">Sakit (0 hari)</option>
+                    <option value="Alfa">Alfa (0 hari)</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label>Tarif upah / hari (Rp)</label
+                  ><input
+                    id="editAttRate"
+                    type="number"
+                    min="0"
+                    step="1000"
+                    placeholder="0"
+                  />
+                </div>
+                <div class="field full">
+                  <label>Catatan kehadiran</label
+                  ><input
+                    id="editAttNote"
+                    placeholder="Lembur, area kerja, atau keterangan"
+                  />
+                </div>
+              </div>
+              <div class="act-btns">
+                <button type="submit" id="saveEditAttBtn">
+                  Simpan perubahan
+                </button>
+                <button
+                  type="button"
+                  class="secondary"
+                  id="cancelEditAttBtnBottom"
+                >
+                  Batal
+                </button>
+              </div>
             </form>
           </div>
 
