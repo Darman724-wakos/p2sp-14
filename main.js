@@ -64,7 +64,7 @@ function ensureProject() {
 
 function showTab(tab) {
   document.querySelectorAll('.page').forEach((p) => p.classList.add('hidden'));
-  $(tab).classList.remove('hidden');
+  if ($(tab)) $(tab).classList.remove('hidden');
   document.querySelectorAll('.tabs button').forEach((b) => {
     b.classList.toggle('active', b.dataset.tab === tab);
   });
@@ -1182,7 +1182,7 @@ if ($('docForm')) {
       .single();
     if (btn) {
       btn.disabled = false;
-      btn.textContent = 'Simpan dokumentasi';
+      btn.textContent = '＋ Simpan dokumentasi';
     }
     if (error) return alert('Gagal menyimpan dokumentasi: ' + error.message);
     state.documentation.unshift(data);
@@ -1444,3 +1444,109 @@ document.addEventListener('click', async (e) => {
     render();
   }
 });
+
+function setAuthError(msg) {
+  const box = $('authError');
+  if (!box) return;
+  if (msg) {
+    box.textContent = msg;
+    box.classList.remove('hidden');
+  } else {
+    box.textContent = '';
+    box.classList.add('hidden');
+  }
+}
+
+function applyAuthUI(user) {
+  state.user = user || null;
+  const isLoggedIn = Boolean(state.user);
+
+  if ($('authScreen')) $('authScreen').classList.toggle('hidden', isLoggedIn);
+  if ($('appScreen')) $('appScreen').classList.toggle('hidden', !isLoggedIn);
+
+  if ($('userEmailBadge')) {
+    $('userEmailBadge').textContent = isLoggedIn ? state.user.email || '' : '';
+    $('userEmailBadge').classList.toggle('hidden', !isLoggedIn);
+  }
+  ['exportBtn', 'importBtn', 'logoutBtn'].forEach((id) => {
+    if ($(id)) $(id).classList.toggle('hidden', !isLoggedIn);
+  });
+}
+
+if ($('loginForm')) {
+  $('loginForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    setAuthError('');
+
+    const email = ($('loginEmail')?.value || '').trim();
+    const password = $('loginPassword')?.value || '';
+    const btn = $('loginSubmitBtn');
+
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = 'Memproses...';
+    }
+
+    const { data, error } = await supabase.auth.signInWithPassword({
+      email,
+      password,
+    });
+
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = 'Masuk';
+    }
+
+    if (error) {
+      setAuthError('Gagal masuk: ' + error.message);
+      return;
+    }
+
+    if (data?.user) {
+      applyAuthUI(data.user);
+      await loadAllData();
+    }
+  });
+}
+
+if ($('logoutBtn')) {
+  $('logoutBtn').addEventListener('click', async () => {
+    await supabase.auth.signOut();
+    state.user = null;
+    state.projects = [];
+    state.materials = [];
+    state.expenses = [];
+    state.workers = [];
+    state.attendance = [];
+    state.documentation = [];
+    state.progress = [];
+    applyAuthUI(null);
+  });
+}
+
+async function initAuth() {
+  setAuthError('');
+  const { data, error } = await supabase.auth.getSession();
+  if (error) {
+    setAuthError('Gagal memeriksa sesi: ' + error.message);
+    applyAuthUI(null);
+    return;
+  }
+
+  const user = data?.session?.user || null;
+  applyAuthUI(user);
+  if (user) {
+    await loadAllData();
+  }
+
+  supabase.auth.onAuthStateChange(async (_event, session) => {
+    const nextUser = session?.user || null;
+    const prevId = state.user?.id || null;
+    applyAuthUI(nextUser);
+    if (nextUser && nextUser.id !== prevId) {
+      await loadAllData();
+    }
+  });
+}
+
+initAuth();
