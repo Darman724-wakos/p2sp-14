@@ -231,6 +231,40 @@ function summarizeAttendanceByDate(atts) {
   return Array.from(map.values()).sort((a, b) => b.date.localeCompare(a.date));
 }
 
+function summarizeAttendanceByWorker(atts) {
+  const map = new Map();
+  for (const a of atts) {
+    const rawName = (a.worker_name || 'Tanpa nama').trim();
+    const key = rawName.toLowerCase();
+    const factor = Number(a.day_factor || 0);
+    const rate = Number(a.daily_rate || 0);
+    const wage = factor * rate;
+
+    if (!map.has(key)) {
+      map.set(key, {
+        workerName: rawName,
+        entries: 0,
+        hadir: 0,
+        setengahHari: 0,
+        totalHari: 0,
+        lastRate: rate,
+        totalUpah: 0,
+      });
+    }
+    const item = map.get(key);
+    item.entries += 1;
+    if (a.status === 'Hadir') item.hadir += 1;
+    else if (a.status === 'Setengah Hari') item.setengahHari += 1;
+    item.totalHari += factor;
+    if (rate > 0) item.lastRate = rate;
+    item.totalUpah += wage;
+  }
+
+  return Array.from(map.values()).sort((a, b) =>
+    a.workerName.localeCompare(b.workerName, 'id')
+  );
+}
+
 function render() {
   const sel = $('projectSelect');
   sel.innerHTML = state.projects.length
@@ -531,7 +565,9 @@ function render() {
     'wakos_materials'
   );
 
+  const workerAtt = summarizeAttendanceByWorker(atts);
   const dailyAtt = summarizeAttendanceByDate(atts);
+
   if ($('attTotalDaysCard')) {
     $('attTotalDaysCard').textContent = `${numFmt(totalHariKerja)} hari`;
   }
@@ -542,8 +578,63 @@ function render() {
     $('attDayCountCard').textContent = `${dailyAtt.length} tanggal`;
   }
   if ($('attEntryCountCard')) {
-    $('attEntryCountCard').textContent = `${atts.length} entri`;
+    $('attEntryCountCard').textContent = `${workerAtt.length} orang`;
   }
+
+  if ($('attWorkerSummaryText')) {
+    $('attWorkerSummaryText').textContent = `${
+      workerAtt.length
+    } anggota kerja • Total ${numFmt(
+      totalHariKerja
+    )} hari • Total upah ${rupiah(totalEstimasiUpah)}`;
+  }
+  if ($('attendanceWorkerTable')) {
+    $('attendanceWorkerTable').innerHTML = workerAtt.length
+      ? `<table>
+          <thead>
+            <tr>
+              <th>Anggota kerja</th>
+              <th>Rincian hadir</th>
+              <th class="num">Tarif/hari</th>
+              <th class="num">Total hari kerja</th>
+              <th class="num">Total uang tenaga kerja</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${workerAtt
+              .map(
+                (w) => `
+              <tr>
+                <td><b>${esc(w.workerName)}</b></td>
+                <td>
+                  <span class="pill pill-ok">Hadir: ${w.hadir}</span>
+                  ${
+                    w.setengahHari
+                      ? `<span class="pill pill-warn">0,5 hr: ${w.setengahHari}</span>`
+                      : ''
+                  }
+                </td>
+                <td class="num">${rupiah(w.lastRate)}</td>
+                <td class="num"><b>${numFmt(w.totalHari)} hari</b></td>
+                <td class="num"><b>${rupiah(w.totalUpah)}</b></td>
+              </tr>
+            `
+              )
+              .join('')}
+          </tbody>
+          <tfoot>
+            <tr>
+              <th>Total keseluruhan</th>
+              <th>${workerAtt.length} orang</th>
+              <th></th>
+              <th class="num">${numFmt(totalHariKerja)} hari</th>
+              <th class="num">${rupiah(totalEstimasiUpah)}</th>
+            </tr>
+          </tfoot>
+        </table>`
+      : '<div class="empty">Belum ada rekap total per anggota kerja.</div>';
+  }
+
   if ($('attDailySummaryText')) {
     $('attDailySummaryText').textContent = `${dailyAtt.length} hari • Total ${numFmt(
       totalHariKerja
@@ -764,6 +855,7 @@ function renderReport() {
     0
   );
   const dailyAtt = summarizeAttendanceByDate(at);
+  const workerAtt = summarizeAttendanceByWorker(at);
 
   $('reportContent').innerHTML = `
     <h2>${esc(p.name)}</h2>
@@ -841,6 +933,26 @@ function renderReport() {
             )
             .join('')}</tbody></table>`
         : 'Belum ada material pembongkaran.'
+    }
+
+    <h3>Rekap total per anggota kerja (Total ${numFmt(
+      totalDays
+    )} hari • Total uang tenaga kerja ${rupiah(totalEstWage)})</h3>
+    ${
+      workerAtt.length
+        ? `<table><thead><tr><th>Anggota kerja</th><th class="num">Tarif/hari</th><th class="num">Total hari kerja</th><th class="num">Total uang tenaga kerja</th></tr></thead><tbody>${workerAtt
+            .map(
+              (w) =>
+                `<tr><td><b>${esc(w.workerName)}</b></td><td class="num">${rupiah(
+                  w.lastRate
+                )}</td><td class="num"><b>${numFmt(
+                  w.totalHari
+                )} hari</b></td><td class="num"><b>${rupiah(
+                  w.totalUpah
+                )}</b></td></tr>`
+            )
+            .join('')}</tbody></table>`
+        : 'Belum ada rekap per anggota kerja.'
     }
 
     <h3>Rekap harian daftar hadir (Total ${numFmt(
