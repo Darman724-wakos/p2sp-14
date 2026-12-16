@@ -203,6 +203,34 @@ function summarizeMaterialsAll(mats) {
   }));
 }
 
+function summarizeAttendanceByDate(atts) {
+  const map = new Map();
+  for (const a of atts) {
+    const dateKey = (a.date || '-').trim();
+    if (!map.has(dateKey)) {
+      map.set(dateKey, {
+        date: dateKey,
+        entries: 0,
+        hadir: 0,
+        setengahHari: 0,
+        totalHari: 0,
+        totalUpah: 0,
+      });
+    }
+    const item = map.get(dateKey);
+    const factor = Number(a.day_factor || 0);
+    const wage = factor * Number(a.daily_rate || 0);
+
+    item.entries += 1;
+    if (a.status === 'Hadir') item.hadir += 1;
+    else if (a.status === 'Setengah Hari') item.setengahHari += 1;
+    item.totalHari += factor;
+    item.totalUpah += wage;
+  }
+
+  return Array.from(map.values()).sort((a, b) => b.date.localeCompare(a.date));
+}
+
 function render() {
   const sel = $('projectSelect');
   sel.innerHTML = state.projects.length
@@ -503,9 +531,74 @@ function render() {
     'wakos_materials'
   );
 
-  $('attSummaryText').textContent = `${atts.length} entri • ${numFmt(
+  const dailyAtt = summarizeAttendanceByDate(atts);
+  if ($('attTotalDaysCard')) {
+    $('attTotalDaysCard').textContent = `${numFmt(totalHariKerja)} hari`;
+  }
+  if ($('attTotalWageCard')) {
+    $('attTotalWageCard').textContent = rupiah(totalEstimasiUpah);
+  }
+  if ($('attDayCountCard')) {
+    $('attDayCountCard').textContent = `${dailyAtt.length} tanggal`;
+  }
+  if ($('attEntryCountCard')) {
+    $('attEntryCountCard').textContent = `${atts.length} entri`;
+  }
+  if ($('attDailySummaryText')) {
+    $('attDailySummaryText').textContent = `${dailyAtt.length} hari • Total ${numFmt(
+      totalHariKerja
+    )} hari • Total uang tenaga kerja ${rupiah(totalEstimasiUpah)}`;
+  }
+  if ($('attendanceDailyTable')) {
+    $('attendanceDailyTable').innerHTML = dailyAtt.length
+      ? `<table>
+          <thead>
+            <tr>
+              <th>Tanggal</th>
+              <th class="num">Entri</th>
+              <th>Rincian hadir</th>
+              <th class="num">Total hari</th>
+              <th class="num">Total uang tenaga kerja</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${dailyAtt
+              .map(
+                (d) => `
+              <tr>
+                <td><b>${esc(d.date)}</b></td>
+                <td class="num">${d.entries}</td>
+                <td>
+                  <span class="pill pill-ok">Hadir: ${d.hadir}</span>
+                  ${
+                    d.setengahHari
+                      ? `<span class="pill pill-warn">0,5 hr: ${d.setengahHari}</span>`
+                      : ''
+                  }
+                </td>
+                <td class="num"><b>${numFmt(d.totalHari)} hari</b></td>
+                <td class="num"><b>${rupiah(d.totalUpah)}</b></td>
+              </tr>
+            `
+              )
+              .join('')}
+          </tbody>
+          <tfoot>
+            <tr>
+              <th>Total keseluruhan</th>
+              <th class="num">${atts.length}</th>
+              <th></th>
+              <th class="num">${numFmt(totalHariKerja)} hari</th>
+              <th class="num">${rupiah(totalEstimasiUpah)}</th>
+            </tr>
+          </tfoot>
+        </table>`
+      : '<div class="empty">Belum ada rekap daftar hadir harian.</div>';
+  }
+
+  $('attSummaryText').textContent = `${atts.length} entri • Total ${numFmt(
     totalHariKerja
-  )} hari • Estimasi ${rupiah(totalEstimasiUpah)}`;
+  )} hari • Total uang tenaga kerja ${rupiah(totalEstimasiUpah)}`;
   $('attendanceTable').innerHTML = rows(
     atts.slice().sort((a, b) => b.date.localeCompare(a.date)),
     [
@@ -670,6 +763,7 @@ function renderReport() {
     (s, x) => s + Number(x.day_factor || 0) * Number(x.daily_rate || 0),
     0
   );
+  const dailyAtt = summarizeAttendanceByDate(at);
 
   $('reportContent').innerHTML = `
     <h2>${esc(p.name)}</h2>
@@ -747,6 +841,26 @@ function renderReport() {
             )
             .join('')}</tbody></table>`
         : 'Belum ada material pembongkaran.'
+    }
+
+    <h3>Rekap harian daftar hadir (Total ${numFmt(
+      totalDays
+    )} hari • Total uang tenaga kerja ${rupiah(totalEstWage)})</h3>
+    ${
+      dailyAtt.length
+        ? `<table><thead><tr><th>Tanggal</th><th class="num">Entri</th><th class="num">Total hari</th><th class="num">Total uang tenaga kerja</th></tr></thead><tbody>${dailyAtt
+            .map(
+              (d) =>
+                `<tr><td><b>${esc(d.date)}</b></td><td class="num">${
+                  d.entries
+                }</td><td class="num"><b>${numFmt(
+                  d.totalHari
+                )} hari</b></td><td class="num"><b>${rupiah(
+                  d.totalUpah
+                )}</b></td></tr>`
+            )
+            .join('')}</tbody></table>`
+        : 'Belum ada rekap harian kehadiran.'
     }
 
     <h3>Daftar hadir anggota kerja (${at.length} catatan • ${numFmt(
