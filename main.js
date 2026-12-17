@@ -40,6 +40,113 @@ const esc = (s) =>
       }[c])
   );
 
+function injectDashboardPolishStyles() {
+  if ($('wakosDashboardPolishStyle')) return;
+  const style = document.createElement('style');
+  style.id = 'wakosDashboardPolishStyle';
+  style.textContent = `
+    #dashboard .card.metric {
+      display: flex;
+      align-items: center;
+      gap: 13px;
+    }
+    .wakos-metric-icon {
+      width: 44px;
+      height: 44px;
+      border-radius: 50%;
+      display: grid;
+      place-items: center;
+      font-size: 19px;
+      flex-shrink: 0;
+    }
+    .wakos-metric-body {
+      min-width: 0;
+      flex: 1;
+    }
+    #dashboard .metric .hint {
+      display: inline-block;
+      background: #f1f5f9;
+      color: #64748b;
+      padding: 2px 8px;
+      border-radius: 7px;
+      font-size: 11px;
+      margin-top: 3px;
+    }
+    .wakos-panel-title {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .wakos-stock-total {
+      font-weight: 700;
+      white-space: nowrap;
+    }
+    .wakos-stock-total.is-pos {
+      color: #16865b;
+    }
+    .wakos-stock-total.is-neg {
+      color: #c44949;
+    }
+  `;
+  document.head.appendChild(style);
+}
+
+function enhanceDashboardDOM() {
+  injectDashboardPolishStyles();
+
+  const metricSpecs = [
+    { id: 'mBudget', icon: '🪙', bg: '#e8f1ff', fg: '#2457d6' },
+    { id: 'mExpense', icon: '👛', bg: '#e7f8ef', fg: '#16865b' },
+    { id: 'mBalance', icon: '📊', bg: '#fff3e2', fg: '#d97706' },
+    { id: 'mProgress', icon: '✓', bg: '#e8f8f1', fg: '#16865b' },
+  ];
+
+  for (const spec of metricSpecs) {
+    const el = $(spec.id);
+    if (!el) continue;
+    const card = el.closest('.card.metric');
+    if (!card || card.dataset.wakosPolished === '1') continue;
+
+    const labelEl = card.querySelector('.label');
+    const hintEl = card.querySelector('.hint');
+
+    const iconBox = document.createElement('div');
+    iconBox.className = 'wakos-metric-icon';
+    iconBox.style.background = spec.bg;
+    iconBox.style.color = spec.fg;
+    iconBox.textContent = spec.icon;
+
+    const bodyBox = document.createElement('div');
+    bodyBox.className = 'wakos-metric-body';
+    if (labelEl) bodyBox.appendChild(labelEl);
+    bodyBox.appendChild(el);
+    if (hintEl) bodyBox.appendChild(hintEl);
+
+    card.innerHTML = '';
+    card.appendChild(iconBox);
+    card.appendChild(bodyBox);
+    card.dataset.wakosPolished = '1';
+  }
+
+  const summaryEl = $('projectSummary');
+  const infoPanel = summaryEl ? summaryEl.closest('.panel') : null;
+  const infoHeading = infoPanel ? infoPanel.querySelector('.panelhead h2') : null;
+  if (infoHeading && infoHeading.dataset.wakosIconAdded !== '1') {
+    infoHeading.classList.add('wakos-panel-title');
+    infoHeading.insertAdjacentHTML('afterbegin', '<span>📄</span>');
+    infoHeading.dataset.wakosIconAdded = '1';
+  }
+
+  const matSummaryEl = $('materialSummary');
+  const matPanel = matSummaryEl ? matSummaryEl.closest('.panel') : null;
+  const matHeading = matPanel ? matPanel.querySelector('h2') : null;
+  if (matHeading && matHeading.dataset.wakosIconAdded !== '1') {
+    matHeading.classList.add('wakos-panel-title');
+    matHeading.insertAdjacentHTML('afterbegin', '<span>📦</span>');
+    matHeading.dataset.wakosIconAdded = '1';
+  }
+}
+
 function activeProject() {
   return state.projects.find((p) => p.id === state.activeProjectId) || null;
 }
@@ -68,6 +175,7 @@ function showTab(tab) {
   document.querySelectorAll('.tabs button').forEach((b) => {
     b.classList.toggle('active', b.dataset.tab === tab);
   });
+  if (tab === 'dashboard') enhanceDashboardDOM();
   if (tab === 'reports') renderReport();
 }
 
@@ -374,9 +482,7 @@ function renderKopSekolah(project) {
       />
     </div>
     <div style="text-align:center;margin-bottom:16px">
-      <h2 style="margin:0;font-size:16px;text-transform:uppercase;letter-spacing:0.6px">${esc(
-        project?.name || 'REKAPITULASI PROYEK'
-      )}</h2>
+      <h2 style="margin:0;font-size:16px;text-transform:uppercase;letter-spacing:0.6px">ravitalisasi Smp Negeri 14 Borong</h2>
       <div class="smalltxt" style="margin-top:4px">
         Klien: ${esc(project?.client || '-')} • Lokasi: ${esc(
     project?.location || '-'
@@ -391,7 +497,49 @@ function renderKopSekolah(project) {
   `;
 }
 
+function summarizeAttendanceByWorker(atts, workers) {
+  const rateById = new Map();
+  const rateByName = new Map();
+  for (const w of workers || []) {
+    if (w.id) rateById.set(w.id, Number(w.rate || 0));
+    const nKey = (w.name || '').trim().toLowerCase();
+    if (nKey) rateByName.set(nKey, Number(w.rate || 0));
+  }
+
+  const map = new Map();
+  for (const a of atts || []) {
+    const cleanName = (a.worker_name || '').trim() || 'Tanpa nama';
+    const key = a.worker_id
+      ? `id:${a.worker_id}`
+      : `name:${cleanName.toLowerCase()}`;
+    const factor = Number(a.day_factor ?? dayFactorByStatus(a.status) ?? 0);
+    const rate =
+      Number(a.daily_rate || 0) ||
+      (a.worker_id ? rateById.get(a.worker_id) : 0) ||
+      rateByName.get(cleanName.toLowerCase()) ||
+      0;
+
+    if (!map.has(key)) {
+      map.set(key, {
+        name: cleanName,
+        totalDays: 0,
+        totalWage: 0,
+        entries: 0,
+      });
+    }
+    const row = map.get(key);
+    row.name = cleanName;
+    row.totalDays += factor;
+    row.totalWage += factor * rate;
+    row.entries += 1;
+  }
+
+  return Array.from(map.values()).sort((a, b) => a.name.localeCompare(b.name));
+}
+
 function render() {
+  enhanceDashboardDOM();
+
   const sel = $('projectSelect');
   if (sel) {
     sel.innerHTML = state.projects.length
@@ -463,15 +611,21 @@ function render() {
   }
   if ($('projectSummary')) {
     $('projectSummary').innerHTML = p
-      ? `<b>${esc(p.name)}</b>
-         <p class="smalltxt">
+      ? `<div style="font-size:16px;font-weight:800;color:var(--ink);margin-bottom:6px">${esc(
+          p.name
+        )}</div>
+         <p class="smalltxt" style="line-height:1.55">
            Pemilik: ${esc(p.client || '-')}<br>
            Lokasi: ${esc(p.location || '-')}<br>
            Pelaksana: ${esc(p.contractor || '-')}<br>
            Periode: ${esc(p.start_date || '-')} s.d. ${esc(p.end_date || '-')}
          </p>
-         ${p.notes ? `<p>${esc(p.notes)}</p>` : ''}
-         <div class="no-print" style="display:flex;gap:8px;margin-top:10px">
+         ${
+           p.notes
+             ? `<p style="font-weight:700;margin:8px 0 10px">${esc(p.notes)}</p>`
+             : ''
+         }
+         <div class="no-print" style="display:flex;gap:8px;margin-top:8px;margin-bottom:14px">
            <button class="secondary small" data-edit-table="wakos_projects" data-edit-id="${esc(
              p.id
            )}">Edit</button>
@@ -495,45 +649,41 @@ function render() {
 
   if ($('materialSummary')) {
     $('materialSummary').innerHTML = `
-      <div style="display:flex;justify-content:space-between;padding:7px 0;border-bottom:1px solid var(--line)">
+      <div style="display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--line)">
         <span>Material masuk</span><b>${matIn.length}</b>
       </div>
-      <div style="display:flex;justify-content:space-between;padding:7px 0;border-bottom:1px solid var(--line)">
+      <div style="display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--line)">
         <span>Material pembongkaran</span><b>${matDem.length}</b>
       </div>
-      <div style="display:flex;justify-content:space-between;padding:7px 0;border-bottom:1px solid var(--line)">
+      <div style="display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--line)">
         <span>Material pakai</span><b>${matUse.length}</b>
       </div>
-      <div style="display:flex;justify-content:space-between;padding:7px 0;border-bottom:1px solid var(--line)">
+      <div style="display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--line)">
         <span>Total hari hadir anggota kerja</span><b>${numFmt(
           totalHariKerja
         )} hari</b>
       </div>
-      <div style="display:flex;justify-content:space-between;padding:7px 0">
+      <div style="display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--line)">
         <span>Estimasi akumulasi upah hadir</span><b>${rupiah(
           totalEstimasiUpah
         )}</b>
       </div>
       ${
         allMatTotals.length
-          ? `<div style="margin-top:8px">${allMatTotals
-              .slice(0, 5)
+          ? `<div style="margin-top:6px">${allMatTotals
               .map(
                 (st) => `<div class="stock-row">
                   <span><b>${esc(st.name)}</b> <span class="smalltxt">(${esc(
                   st.unit
                 )})</span></span>
-                  <span class="${
-                    st.totalKeseluruhan < 0 ? 'negative' : 'positive'
-                  }">Total: <b>${numFmt(st.totalKeseluruhan)}</b></span>
+                  <span class="wakos-stock-total ${
+                    st.totalKeseluruhan < 0 ? 'is-neg' : 'is-pos'
+                  }">Total : ${numFmt(st.totalKeseluruhan)}</span>
                 </div>`
               )
               .join('')}</div>`
           : ''
       }
-      <p class="smalltxt" style="margin-top:10px">${docs.length} dokumentasi • ${
-      workers.length
-    } anggota kerja terdaftar</p>
     `;
   }
 
@@ -810,9 +960,13 @@ function renderReport() {
   const matIn = ma.filter((x) => x.type === 'Masuk');
   const matDem = ma.filter((x) => x.type === 'Pembongkaran');
   const matUse = ma.filter((x) => x.type === 'Keluar');
-  const totalDays = at.reduce((s, x) => s + Number(x.day_factor || 0), 0);
-  const totalEstWage = at.reduce(
-    (s, x) => s + Number(x.day_factor || 0) * Number(x.daily_rate || 0),
+  const workerSummary = summarizeAttendanceByWorker(at, wk);
+  const totalDays = workerSummary.reduce(
+    (s, x) => s + Number(x.totalDays || 0),
+    0
+  );
+  const totalEstWage = workerSummary.reduce(
+    (s, x) => s + Number(x.totalWage || 0),
     0
   );
 
@@ -904,9 +1058,37 @@ function renderReport() {
           : 'Belum ada material pakai.'
       }
 
+      <h3>Rekap jumlah hari kerja & uang per tenaga kerja (${
+        workerSummary.length
+      } orang)</h3>
+      ${
+        workerSummary.length
+          ? `<table><thead><tr><th>Nama anggota kerja</th><th class="num">Jumlah entri</th><th class="num">Total hari kerja</th><th class="num">Total uang tenaga kerja</th></tr></thead><tbody>${workerSummary
+              .map(
+                (w) =>
+                  `<tr><td><b>${esc(w.name)}</b></td><td class="num">${
+                    w.entries
+                  }</td><td class="num"><b>${numFmt(
+                    w.totalDays
+                  )} hari</b></td><td class="num"><b>${rupiah(
+                    w.totalWage
+                  )}</b></td></tr>`
+              )
+              .join(
+                ''
+              )}</tbody><tfoot><tr><th>Total keseluruhan</th><th class="num">${
+                at.length
+              }</th><th class="num">${numFmt(
+                totalDays
+              )} hari</th><th class="num">${rupiah(
+                totalEstWage
+              )}</th></tr></tfoot></table>`
+          : 'Belum ada data daftar hadir tenaga kerja.'
+      }
+
       <h3>Daftar hadir anggota kerja (${at.length} catatan • ${numFmt(
       totalDays
-    )} hari • Estimasi upah ${rupiah(totalEstWage)})</h3>
+    )} hari • Total uang ${rupiah(totalEstWage)})</h3>
       ${
         at.length
           ? `<table><thead><tr><th>Tanggal</th><th>Nama</th><th>Status</th><th class="num">Hari</th><th class="num">Estimasi upah</th></tr></thead><tbody>${at
@@ -993,6 +1175,23 @@ function renderReport() {
           .join('') || 'Belum ada progres.'
       }
 
+      <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px;margin-top:24px;padding-top:14px;border-top:1px solid var(--line)">
+        <div style="text-align:center">
+          <div>Penanggung jawab</div>
+          <div style="font-weight:700">Kepala Smp Negeri 14 Borong</div>
+          <div style="height:64px"></div>
+          <div style="font-weight:700;text-decoration:underline">wilibrodus Abraham, S.Pd</div>
+          <div class="smalltxt">NIP : 197903312012121002</div>
+        </div>
+        <div style="text-align:center">
+          <div>Sekretaris</div>
+          <div style="font-weight:700">&nbsp;</div>
+          <div style="height:64px"></div>
+          <div style="font-weight:700;text-decoration:underline">Vinsensius Durman</div>
+          <div class="smalltxt">NIP : 199204292025211119</div>
+        </div>
+      </div>
+
       <div style="margin-top:24px;padding-top:12px;border-top:1px solid var(--line)">
         <div style="font-weight:700;letter-spacing:0.4px;text-transform:uppercase">laporan ravitalisasi smp negeri 14 borong</div>
         <p class="smalltxt" style="margin-top:4px">Dicetak dari WAKOS BUILDING ADMIN. Pastikan seluruh laporan dan dokumentasi diperiksa serta disahkan.</p>
@@ -1054,6 +1253,82 @@ async function loadAllData() {
   state.documentation = dRes.data || [];
   state.progress = prRes.data || [];
   render();
+}
+
+if ($('exportBtn')) {
+  $('exportBtn').addEventListener('click', () => {
+    const payload = {
+      exported_at: new Date().toISOString(),
+      activeProjectId: state.activeProjectId,
+      projects: state.projects,
+      materials: state.materials,
+      expenses: state.expenses,
+      workers: state.workers,
+      attendance: state.attendance,
+      documentation: state.documentation,
+      progress: state.progress,
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], {
+      type: 'application/json',
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `wakos-backup-${today()}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  });
+}
+
+if ($('importBtn') && $('importFile')) {
+  $('importBtn').addEventListener('click', () => {
+    $('importFile').value = '';
+    $('importFile').click();
+  });
+
+  $('importFile').addEventListener('change', async (e) => {
+    const file = e.target.files?.[0];
+    if (!file || !state.user) return;
+    try {
+      const text = await file.text();
+      const parsed = JSON.parse(text);
+      if (!confirm('Pulihkan data dari berkas backup ke Supabase?')) return;
+
+      const tables = [
+        { key: 'projects', table: 'wakos_projects' },
+        { key: 'materials', table: 'wakos_materials' },
+        { key: 'expenses', table: 'wakos_expenses' },
+        { key: 'workers', table: 'wakos_workers' },
+        { key: 'attendance', table: 'wakos_attendance' },
+        { key: 'documentation', table: 'wakos_documentation' },
+        { key: 'progress', table: 'wakos_progress' },
+      ];
+
+      for (const t of tables) {
+        const rowsData = Array.isArray(parsed[t.key]) ? parsed[t.key] : [];
+        if (!rowsData.length) continue;
+        const withUser = rowsData.map((r) => ({
+          ...r,
+          user_id: r.user_id || state.user.id,
+        }));
+        const { error } = await supabase
+          .from(t.table)
+          .upsert(withUser, { onConflict: 'id' });
+        if (error) {
+          alert(`Gagal memulihkan ${t.table}: ${error.message}`);
+          return;
+        }
+      }
+
+      if (parsed.activeProjectId) {
+        setActiveProject(parsed.activeProjectId);
+      }
+      await loadAllData();
+      alert('Data backup berhasil dipulihkan.');
+    } catch (err) {
+      alert('Berkas backup tidak valid: ' + err.message);
+    }
+  });
 }
 
 if ($('projectSelect')) {
@@ -1525,6 +1800,7 @@ if ($('logoutBtn')) {
 }
 
 async function initAuth() {
+  enhanceDashboardDOM();
   setAuthError('');
   const { data, error } = await supabase.auth.getSession();
   if (error) {
