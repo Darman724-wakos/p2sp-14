@@ -19,9 +19,13 @@ const state = {
 
 const $ = (id) => document.getElementById(id);
 const today = () => new Date().toISOString().slice(0, 10);
-['matDate', 'attDate', 'docDate', 'eDate', 'prDate'].forEach((id) => {
-  if ($(id)) $(id).value = today();
-});
+
+function initDefaultDates() {
+  ['matDate', 'attDate', 'docDate', 'eDate', 'prDate'].forEach((id) => {
+    const el = $(id);
+    if (el && !el.value) el.value = today();
+  });
+}
 
 const rupiah = (n) =>
   'Rp' + Number(n || 0).toLocaleString('id-ID', { maximumFractionDigits: 0 });
@@ -41,6 +45,22 @@ const esc = (s) =>
         "'": '&#39;',
       }[c])
   );
+
+const xmlEsc = (s) =>
+  String(s ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+
+function slugFile(str) {
+  return (
+    String(str || 'Revitalisasi-SMPN14-Borong')
+      .trim()
+      .replace(/[^a-zA-Z0-9_-]+/g, '-')
+      .replace(/^-+|-+$/g, '') || 'Laporan-P2SP'
+  );
+}
 
 function inRange(dateStr, from, to) {
   if (!dateStr) return true;
@@ -65,12 +85,13 @@ function injectProStyles() {
     .wakos-audit-bar { display:flex; flex-wrap:wrap; gap:8px 14px; align-items:center; padding:10px 12px; border-radius:10px; background:#f8fafc; border:1px solid var(--line); margin-bottom:14px; font-size:12px; }
     .wakos-warn-box { padding:10px 12px; border-radius:10px; background:#fff7ed; border:1px solid #fed7aa; color:#9a3412; font-size:12px; margin:10px 0 14px; }
     .wakos-filter-bar { display:flex; flex-wrap:wrap; gap:10px; align-items:end; margin-bottom:14px; padding:12px; border:1px solid var(--line); border-radius:12px; background:#fbfcfe; }
-    .wakos-filter-bar .field { margin-bottom:0; min-width:160px; }
+    .wakos-filter-bar .field { margin-bottom:0; min-width:155px; }
+    .wakos-filter-actions { display:flex; flex-wrap:wrap; gap:8px; margin-left:auto; }
     @media print {
-      .wakos-filter-bar { display:none !important; }
+      .wakos-filter-bar, .no-print { display:none !important; }
+      body, #appScreen, #reports, #reportContent { background:#fff !important; color:#000 !important; }
       h3 { break-after:avoid; page-break-after:avoid; }
-      table, .wakos-audit-bar, .wakos-warn-box { break-inside:avoid; page-break-inside:avoid; }
-      .wakos-sign-grid { break-inside:avoid; page-break-inside:avoid; }
+      table, .wakos-audit-bar, .wakos-warn-box, .wakos-sign-grid { break-inside:avoid; page-break-inside:avoid; }
     }
   `;
   document.head.appendChild(style);
@@ -130,6 +151,311 @@ function enhanceDashboardDOM() {
   }
 }
 
+function triggerPrintReport() {
+  ensureReportFilterUI();
+  renderReport();
+  setTimeout(() => {
+    window.print();
+  }, 60);
+}
+
+function downloadFile(filename, content, mimeType) {
+  const blob = new Blob([content], { type: mimeType });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function getFilteredProjectData() {
+  const p = activeProject();
+  if (!p) return null;
+
+  const from = state.reportFrom;
+  const to = state.reportTo;
+  const periodeLabel =
+    from || to ? `${from || 'Awal'} s.d. ${to || 'Akhir'}` : 'Semua periode';
+
+  const ex = state.expenses.filter(
+    (x) => x.project_id === p.id && inRange(x.date, from, to)
+  );
+  const ma = state.materials.filter(
+    (x) => x.project_id === p.id && inRange(x.date, from, to)
+  );
+  const at = state.attendance.filter(
+    (x) => x.project_id === p.id && inRange(x.date, from, to)
+  );
+  const dc = state.documentation.filter(
+    (x) => x.project_id === p.id && inRange(x.date, from, to)
+  );
+  const pr = state.progress.filter(
+    (x) => x.project_id === p.id && inRange(x.date, from, to)
+  );
+  const wk = state.workers.filter((x) => x.project_id === p.id);
+
+  const totalSpent = ex.reduce((s, x) => s + Number(x.amount || 0), 0);
+  const wageSpent = ex
+    .filter((x) => String(x.category || '').toLowerCase().includes('upah'))
+    .reduce((s, x) => s + Number(x.amount || 0), 0);
+
+  const latest = pr.slice().sort((a, b) => b.date.localeCompare(a.date))[0];
+  const allTotals = summarizeMaterialsAll(ma);
+  const matIn = ma.filter((x) => x.type === 'Masuk');
+  const matDem = ma.filter((x) => x.type === 'Pembongkaran');
+  const matUse = ma.filter((x) => x.type === 'Keluar');
+  const workerSummary = summarizeAttendanceByWorker(at, wk);
+  const totalDays = workerSummary.reduce(
+    (s, x) => s + Number(x.totalDays || 0),
+    0
+  );
+  const totalEstWage = workerSummary.reduce(
+    (s, x) => s + Number(x.totalWage || 0),
+    0
+  );
+
+  return {
+    p,
+    periodeLabel,
+    ex,
+    ma,
+    at,
+    dc,
+    pr,
+    wk,
+    totalSpent,
+    wageSpent,
+    latest,
+    allTotals,
+    matIn,
+    matDem,
+    matUse,
+    workerSummary,
+    totalDays,
+    totalEstWage,
+  };
+}
+
+function saveReportHtml() {
+  const data = getFilteredProjectData();
+  if (!data) return alert('Pilih proyek terlebih dahulu.');
+  renderReport();
+  const reportHtml = $('reportContent')?.innerHTML || '';
+  const filename = `${slugFile(data.p.name)}-Laporan-${today()}.html`;
+  const docHtml = `<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8" />
+  <title>Laporan Revitalisasi SMP Negeri 14 Borong</title>
+  <style>
+    body { font-family: Arial, sans-serif; color:#111827; margin:24px; font-size:12.5px; }
+    table { width:100%; border-collapse:collapse; margin:8px 0 16px; }
+    th, td { border:1px solid #cbd5e1; padding:6px 8px; text-align:left; }
+    th { background:#f1f5f9; }
+    .num { text-align:right; }
+    .cards { display:grid; grid-template-columns:repeat(4,1fr); gap:10px; margin:12px 0 16px; }
+    .card { border:1px solid #cbd5e1; border-radius:8px; padding:10px; }
+    .doc-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; }
+    .doc-card { border:1px solid #cbd5e1; border-radius:8px; padding:8px; }
+    .doc-img { width:100%; height:150px; object-fit:cover; border-radius:6px; margin-bottom:6px; }
+    .wakos-sign-grid { display:grid; grid-template-columns:repeat(2,1fr); gap:24px; margin-top:24px; }
+    .positive { color:#16865b; } .negative { color:#c44949; }
+  </style>
+</head>
+<body>${reportHtml}</body>
+</html>`;
+  downloadFile(filename, docHtml, 'text/html;charset=utf-8');
+}
+
+function makeExcelSheet(name, headers, rowsData) {
+  const safeName = String(name || 'Sheet')
+    .replace(/[\\/?*[\]:]/g, ' ')
+    .slice(0, 31);
+
+  const headXml = headers
+    .map((h) => `<Cell><Data ss:Type="String">${xmlEsc(h)}</Data></Cell>`)
+    .join('');
+
+  const bodyXml = rowsData
+    .map((r) => {
+      const cells = r
+        .map((v) => {
+          if (typeof v === 'number' && Number.isFinite(v)) {
+            return `<Cell><Data ss:Type="Number">${v}</Data></Cell>`;
+          }
+          return `<Cell><Data ss:Type="String">${xmlEsc(v ?? '')}</Data></Cell>`;
+        })
+        .join('');
+      return `<Row>${cells}</Row>`;
+    })
+    .join('');
+
+  return `<Worksheet ss:Name="${xmlEsc(safeName)}"><Table><Row>${headXml}</Row>${bodyXml}</Table></Worksheet>`;
+}
+
+function exportReportExcel() {
+  const data = getFilteredProjectData();
+  if (!data) return alert('Pilih proyek terlebih dahulu.');
+
+  const {
+    p,
+    periodeLabel,
+    ex,
+    ma,
+    at,
+    pr,
+    totalSpent,
+    wageSpent,
+    latest,
+    allTotals,
+    matIn,
+    matDem,
+    matUse,
+    workerSummary,
+    totalDays,
+    totalEstWage,
+  } = data;
+
+  const sheets = [
+    makeExcelSheet(
+      'Ringkasan',
+      ['Uraian', 'Nilai'],
+      [
+        ['Proyek', p.name || '-'],
+        ['Pemilik', p.client || '-'],
+        ['Lokasi', p.location || '-'],
+        ['Pelaksana', p.contractor || '-'],
+        ['Periode Cetak', periodeLabel],
+        ['Tanggal Cetak', today()],
+        ['Anggaran (Rp)', Number(p.budget || 0)],
+        ['Total Pengeluaran (Rp)', totalSpent],
+        ['Sisa Anggaran (Rp)', Number(p.budget || 0) - totalSpent],
+        ['Pengeluaran Kategori Upah (Rp)', wageSpent],
+        ['Estimasi Upah Daftar Hadir (Rp)', totalEstWage],
+        ['Selisih Upah (Rp)', totalEstWage - wageSpent],
+        ['Total Hari Kerja (Hari)', totalDays],
+        ['Progres Terakhir (%)', latest ? Number(latest.percent || 0) : 0],
+      ]
+    ),
+    makeExcelSheet(
+      'Total Material',
+      [
+        'Nama Material',
+        'Satuan',
+        'Masuk',
+        'Pembongkaran',
+        'Pakai',
+        'Total Keseluruhan',
+        'Taksiran Nilai (Rp)',
+        'Status Audit',
+      ],
+      allTotals.map((s) => [
+        s.name,
+        s.unit,
+        Number(s.masuk || 0),
+        Number(s.pembongkaran || 0),
+        Number(s.keluar || 0),
+        Number(s.totalKeseluruhan || 0),
+        Number(s.nilai || 0),
+        s.totalKeseluruhan < 0 ? 'SELISIH MINUS' : 'OK',
+      ])
+    ),
+    makeExcelSheet(
+      'Material Masuk',
+      ['Tanggal', 'Nama Material', 'Jumlah', 'Satuan', 'Harga Satuan', 'Nilai', 'Kondisi', 'Keterangan'],
+      matIn.map((x) => [
+        x.date,
+        x.name,
+        Number(x.qty || 0),
+        x.unit,
+        Number(x.price || 0),
+        Number(x.qty || 0) * Number(x.price || 0),
+        x.condition_status || '',
+        x.note || '',
+      ])
+    ),
+    makeExcelSheet(
+      'Pembongkaran',
+      ['Tanggal', 'Nama Material', 'Jumlah', 'Satuan', 'Taksiran Satuan', 'Taksiran Nilai', 'Kondisi', 'Keterangan'],
+      matDem.map((x) => [
+        x.date,
+        x.name,
+        Number(x.qty || 0),
+        x.unit,
+        Number(x.price || 0),
+        Number(x.qty || 0) * Number(x.price || 0),
+        x.condition_status || '',
+        x.note || '',
+      ])
+    ),
+    makeExcelSheet(
+      'Material Pakai',
+      ['Tanggal', 'Nama Material', 'Jumlah', 'Satuan', 'Harga Satuan', 'Nilai', 'Keterangan'],
+      matUse.map((x) => [
+        x.date,
+        x.name,
+        Number(x.qty || 0),
+        x.unit,
+        Number(x.price || 0),
+        Number(x.qty || 0) * Number(x.price || 0),
+        x.note || x.condition_status || '',
+      ])
+    ),
+    makeExcelSheet(
+      'Rekap Tenaga Kerja',
+      ['Nama Anggota Kerja', 'Jumlah Entri', 'Total Hari Kerja', 'Total Uang Tenaga Kerja (Rp)'],
+      workerSummary.map((w) => [
+        w.name,
+        Number(w.entries || 0),
+        Number(w.totalDays || 0),
+        Number(w.totalWage || 0),
+      ])
+    ),
+    makeExcelSheet(
+      'Daftar Hadir',
+      ['Tanggal', 'Nama', 'Status', 'Hari', 'Tarif/Hari', 'Estimasi Upah', 'Catatan'],
+      at.map((x) => [
+        x.date,
+        x.worker_name,
+        x.status,
+        Number(x.day_factor || 0),
+        Number(x.daily_rate || 0),
+        Number(x.day_factor || 0) * Number(x.daily_rate || 0),
+        x.note || '',
+      ])
+    ),
+    makeExcelSheet(
+      'Pengeluaran',
+      ['Tanggal', 'Kategori', 'Uraian', 'Jumlah (Rp)', 'Catatan'],
+      ex.map((x) => [
+        x.date,
+        x.category,
+        x.description,
+        Number(x.amount || 0),
+        x.note || '',
+      ])
+    ),
+    makeExcelSheet(
+      'Progres',
+      ['Tanggal', 'Persentase (%)', 'Uraian Pekerjaan', 'Catatan / Kendala'],
+      pr.map((x) => [x.date, Number(x.percent || 0), x.work, x.issue || ''])
+    ),
+  ];
+
+  const xml = `<?xml version="1.0"?>
+<?mso-application progid="Excel.Sheet"?>
+<Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet"
+  xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet">
+  ${sheets.join('')}
+</Workbook>`;
+
+  const filename = `${slugFile(data.p.name)}-Rekap-P2SP-${today()}.xls`;
+  downloadFile(filename, xml, 'application/vnd.ms-excel;charset=utf-8');
+}
+
 function ensureReportFilterUI() {
   const reportSection = $('reports');
   const contentEl = $('reportContent');
@@ -148,6 +474,11 @@ function ensureReportFilterUI() {
       <input id="repTo" type="date" />
     </div>
     <button type="button" class="secondary small" id="repResetFilterBtn">Semua tanggal</button>
+    <div class="wakos-filter-actions">
+      <button type="button" class="primary small" id="wakosPrintBtn">🖨 Cetak / PDF</button>
+      <button type="button" class="secondary small" id="wakosSaveHtmlBtn">💾 Simpan HTML</button>
+      <button type="button" class="secondary small" id="wakosExportExcelBtn">📊 Ekspor Excel (.xls)</button>
+    </div>
   `;
   reportSection.insertBefore(bar, contentEl);
 
@@ -166,6 +497,9 @@ function ensureReportFilterUI() {
     if ($('repTo')) $('repTo').value = '';
     renderReport();
   });
+  $('wakosPrintBtn')?.addEventListener('click', triggerPrintReport);
+  $('wakosSaveHtmlBtn')?.addEventListener('click', saveReportHtml);
+  $('wakosExportExcelBtn')?.addEventListener('click', exportReportExcel);
 }
 
 function activeProject() {
@@ -174,11 +508,8 @@ function activeProject() {
 
 function setActiveProject(id) {
   state.activeProjectId = id || null;
-  if (state.activeProjectId) {
-    localStorage.setItem(ACTIVE_KEY, state.activeProjectId);
-  } else {
-    localStorage.removeItem(ACTIVE_KEY);
-  }
+  if (state.activeProjectId) localStorage.setItem(ACTIVE_KEY, state.activeProjectId);
+  else localStorage.removeItem(ACTIVE_KEY);
 }
 
 function ensureProject() {
@@ -238,9 +569,7 @@ function rows(arr, cols, empty, tableType, options = {}) {
     <table>
       <thead>
         <tr>
-          ${cols
-            .map((c) => `<th class="${c.right ? 'num' : ''}">${c.label}</th>`)
-            .join('')}
+          ${cols.map((c) => `<th class="${c.right ? 'num' : ''}">${c.label}</th>`).join('')}
           <th class="no-print">Aksi</th>
         </tr>
       </thead>
@@ -249,27 +578,14 @@ function rows(arr, cols, empty, tableType, options = {}) {
           .map(
             (x) => `
           <tr>
-            ${cols
-              .map(
-                (c) => `<td class="${c.right ? 'num' : ''}">${c.render(x)}</td>`
-              )
-              .join('')}
+            ${cols.map((c) => `<td class="${c.right ? 'num' : ''}">${c.render(x)}</td>`).join('')}
             <td class="no-print">
               <div style="display:flex;gap:6px;flex-wrap:wrap">
-                ${
-                  allowEdit
-                    ? `<button class="secondary small" data-edit-table="${tableType}" data-edit-id="${esc(
-                        x.id
-                      )}">Edit</button>`
-                    : ''
-                }
-                <button class="danger small" data-del-table="${tableType}" data-del-id="${esc(
-              x.id
-            )}">Hapus</button>
+                ${allowEdit ? `<button class="secondary small" data-edit-table="${tableType}" data-edit-id="${esc(x.id)}">Edit</button>` : ''}
+                <button class="danger small" data-del-table="${tableType}" data-del-id="${esc(x.id)}">Hapus</button>
               </div>
             </td>
-          </tr>
-        `
+          </tr>`
           )
           .join('')}
       </tbody>
@@ -284,27 +600,18 @@ function summarizeMaterialsAll(mats) {
     const unitClean = (m.unit || '').trim();
     const key = `${nameClean.toLowerCase()}||${unitClean.toLowerCase()}`;
     if (!map.has(key)) {
-      map.set(key, {
-        name: nameClean,
-        unit: unitClean,
-        masuk: 0,
-        pembongkaran: 0,
-        keluar: 0,
-        nilai: 0,
-      });
+      map.set(key, { name: nameClean, unit: unitClean, masuk: 0, pembongkaran: 0, keluar: 0, nilai: 0 });
     }
     const item = map.get(key);
     const qty = Number(m.qty || 0);
     item.nilai += qty * Number(m.price || 0);
-
     if (m.type === 'Masuk') item.masuk += qty;
     else if (m.type === 'Pembongkaran') item.pembongkaran += qty;
     else if (m.type === 'Keluar') item.keluar += qty;
   }
-  return Array.from(map.values()).map((it) => ({
-    ...it,
-    totalKeseluruhan: it.masuk + it.pembongkaran - it.keluar,
-  }));
+  return Array.from(map.values())
+    .map((it) => ({ ...it, totalKeseluruhan: it.masuk + it.pembongkaran - it.keluar }))
+    .sort((a, b) => a.name.localeCompare(b.name));
 }
 
 function renderMaterialSections(mats) {
@@ -405,9 +712,7 @@ function summarizeAttendanceByWorker(atts, workers) {
       rateByName.get(cleanName.toLowerCase()) ||
       0;
 
-    if (!map.has(key)) {
-      map.set(key, { name: cleanName, totalDays: 0, totalWage: 0, entries: 0 });
-    }
+    if (!map.has(key)) map.set(key, { name: cleanName, totalDays: 0, totalWage: 0, entries: 0 });
     const row = map.get(key);
     row.name = cleanName;
     row.totalDays += factor;
@@ -610,39 +915,34 @@ function render() {
 }
 
 function renderReport() {
-  const p = activeProject();
-  if (!p) {
+  const data = getFilteredProjectData();
+  if (!data) {
     if ($('reportContent')) $('reportContent').innerHTML = '<div class="empty">Belum ada proyek.</div>';
     return;
   }
 
-  const from = state.reportFrom;
-  const to = state.reportTo;
-  const periodeLabel = from || to ? `${from || 'Awal'} s.d. ${to || 'Akhir'}` : 'Semua periode';
+  const {
+    p,
+    periodeLabel,
+    ex,
+    ma,
+    at,
+    dc,
+    pr,
+    wk,
+    totalSpent,
+    wageSpent,
+    latest,
+    allTotals,
+    matIn,
+    matDem,
+    matUse,
+    workerSummary,
+    totalDays,
+    totalEstWage,
+  } = data;
 
-  const ex = state.expenses.filter((x) => x.project_id === p.id && inRange(x.date, from, to));
-  const ma = state.materials.filter((x) => x.project_id === p.id && inRange(x.date, from, to));
-  const at = state.attendance.filter((x) => x.project_id === p.id && inRange(x.date, from, to));
-  const dc = state.documentation.filter((x) => x.project_id === p.id && inRange(x.date, from, to));
-  const pr = state.progress.filter((x) => x.project_id === p.id && inRange(x.date, from, to));
-  const wk = state.workers.filter((x) => x.project_id === p.id);
-
-  const totalSpent = ex.reduce((s, x) => s + Number(x.amount || 0), 0);
-  const wageSpent = ex
-    .filter((x) => String(x.category || '').toLowerCase().includes('upah'))
-    .reduce((s, x) => s + Number(x.amount || 0), 0);
-
-  const latest = pr.slice().sort((a, b) => b.date.localeCompare(a.date))[0];
-  const allTotals = summarizeMaterialsAll(ma);
   const negativeMaterials = allTotals.filter((s) => s.totalKeseluruhan < 0);
-
-  const matIn = ma.filter((x) => x.type === 'Masuk');
-  const matDem = ma.filter((x) => x.type === 'Pembongkaran');
-  const matUse = ma.filter((x) => x.type === 'Keluar');
-
-  const workerSummary = summarizeAttendanceByWorker(at, wk);
-  const totalDays = workerSummary.reduce((s, x) => s + Number(x.totalDays || 0), 0);
-  const totalEstWage = workerSummary.reduce((s, x) => s + Number(x.totalWage || 0), 0);
   const wageGap = totalEstWage - wageSpent;
 
   if ($('reportContent')) {
@@ -675,61 +975,30 @@ function renderReport() {
       <h3>Total keseluruhan tiap material</h3>
       ${
         allTotals.length
-          ? `<table><thead><tr><th>Material</th><th>Satuan</th><th class="num">Masuk</th><th class="num">Pembongkaran</th><th class="num">Pakai</th><th class="num">Total</th></tr></thead><tbody>${allTotals.map((s) => `<tr><td>${esc(s.name)}</td><td>${esc(s.unit)}</td><td class="num">${numFmt(s.masuk)}</td><td class="num">${numFmt(s.pembongkaran)}</td><td class="num">${numFmt(s.keluar)}</td><td class="num"><b class="${s.totalKeseluruhan < 0 ? 'negative' : 'positive'}">${numFmt(s.totalKeseluruhan)}</b></td></tr>`).join('')}</tbody></table>`
+          ? `<table><thead><tr><th>Material</th><th>Satuan</th><th class="num">Masuk</th><th class="num">Pembongkaran</th><th class="num">Pakai</th><th class="num">Total</th><th class="num">Taksiran</th></tr></thead><tbody>${allTotals.map((s) => `<tr><td>${esc(s.name)}</td><td>${esc(s.unit)}</td><td class="num">${numFmt(s.masuk)}</td><td class="num">${numFmt(s.pembongkaran)}</td><td class="num">${numFmt(s.keluar)}</td><td class="num"><b class="${s.totalKeseluruhan < 0 ? 'negative' : 'positive'}">${numFmt(s.totalKeseluruhan)}</b></td><td class="num">${rupiah(s.nilai)}</td></tr>`).join('')}</tbody></table>`
           : 'Belum ada data material.'
       }
 
       <h3>Daftar material masuk (${matIn.length})</h3>
-      ${
-        matIn.length
-          ? `<table><thead><tr><th>Tanggal</th><th>Material</th><th>Keterangan</th><th class="num">Jumlah</th></tr></thead><tbody>${matIn.map((x) => `<tr><td>${esc(x.date)}</td><td>${esc(x.name)}</td><td>${esc(x.note || '-')}</td><td class="num">${numFmt(x.qty)} ${esc(x.unit)}</td></tr>`).join('')}</tbody></table>`
-          : 'Belum ada material masuk.'
-      }
+      ${matIn.length ? `<table><thead><tr><th>Tanggal</th><th>Material</th><th>Keterangan</th><th class="num">Jumlah</th></tr></thead><tbody>${matIn.map((x) => `<tr><td>${esc(x.date)}</td><td>${esc(x.name)}</td><td>${esc(x.note || '-')}</td><td class="num">${numFmt(x.qty)} ${esc(x.unit)}</td></tr>`).join('')}</tbody></table>` : 'Belum ada material masuk.'}
 
       <h3>Daftar material pembongkaran (${matDem.length})</h3>
-      ${
-        matDem.length
-          ? `<table><thead><tr><th>Tanggal</th><th>Material</th><th>Kondisi</th><th>Keterangan</th><th class="num">Jumlah</th></tr></thead><tbody>${matDem.map((x) => `<tr><td>${esc(x.date)}</td><td>${esc(x.name)}</td><td>${esc(x.condition_status || '-')}</td><td>${esc(x.note || '-')}</td><td class="num">${numFmt(x.qty)} ${esc(x.unit)}</td></tr>`).join('')}</tbody></table>`
-          : 'Belum ada material pembongkaran.'
-      }
+      ${matDem.length ? `<table><thead><tr><th>Tanggal</th><th>Material</th><th>Kondisi</th><th>Keterangan</th><th class="num">Jumlah</th></tr></thead><tbody>${matDem.map((x) => `<tr><td>${esc(x.date)}</td><td>${esc(x.name)}</td><td>${esc(x.condition_status || '-')}</td><td>${esc(x.note || '-')}</td><td class="num">${numFmt(x.qty)} ${esc(x.unit)}</td></tr>`).join('')}</tbody></table>` : 'Belum ada material pembongkaran.'}
 
       <h3>Daftar material pakai (${matUse.length})</h3>
-      ${
-        matUse.length
-          ? `<table><thead><tr><th>Tanggal</th><th>Material</th><th>Keterangan</th><th class="num">Jumlah</th></tr></thead><tbody>${matUse.map((x) => `<tr><td>${esc(x.date)}</td><td>${esc(x.name)}</td><td>${esc(x.note || x.condition_status || '-')}</td><td class="num">${numFmt(x.qty)} ${esc(x.unit)}</td></tr>`).join('')}</tbody></table>`
-          : 'Belum ada material pakai.'
-      }
+      ${matUse.length ? `<table><thead><tr><th>Tanggal</th><th>Material</th><th>Keterangan</th><th class="num">Jumlah</th></tr></thead><tbody>${matUse.map((x) => `<tr><td>${esc(x.date)}</td><td>${esc(x.name)}</td><td>${esc(x.note || x.condition_status || '-')}</td><td class="num">${numFmt(x.qty)} ${esc(x.unit)}</td></tr>`).join('')}</tbody></table>` : 'Belum ada material pakai.'}
 
       <h3>Rekap jumlah hari kerja & uang per tenaga kerja (${workerSummary.length} orang)</h3>
-      ${
-        workerSummary.length
-          ? `<table><thead><tr><th>Nama anggota kerja</th><th class="num">Jumlah entri</th><th class="num">Total hari kerja</th><th class="num">Total uang tenaga kerja</th></tr></thead><tbody>${workerSummary.map((w) => `<tr><td><b>${esc(w.name)}</b></td><td class="num">${w.entries}</td><td class="num"><b>${numFmt(w.totalDays)} hari</b></td><td class="num"><b>${rupiah(w.totalWage)}</b></td></tr>`).join('')}</tbody><tfoot><tr><th>Total keseluruhan</th><th class="num">${at.length}</th><th class="num">${numFmt(totalDays)} hari</th><th class="num">${rupiah(totalEstWage)}</th></tr></tfoot></table>`
-          : 'Belum ada data daftar hadir tenaga kerja.'
-      }
+      ${workerSummary.length ? `<table><thead><tr><th>Nama anggota kerja</th><th class="num">Jumlah entri</th><th class="num">Total hari kerja</th><th class="num">Total uang tenaga kerja</th></tr></thead><tbody>${workerSummary.map((w) => `<tr><td><b>${esc(w.name)}</b></td><td class="num">${w.entries}</td><td class="num"><b>${numFmt(w.totalDays)} hari</b></td><td class="num"><b>${rupiah(w.totalWage)}</b></td></tr>`).join('')}</tbody><tfoot><tr><th>Total keseluruhan</th><th class="num">${at.length}</th><th class="num">${numFmt(totalDays)} hari</th><th class="num">${rupiah(totalEstWage)}</th></tr></tfoot></table>` : 'Belum ada data daftar hadir tenaga kerja.'}
 
       <h3>Daftar hadir anggota kerja (${at.length} catatan • ${numFmt(totalDays)} hari • Total uang ${rupiah(totalEstWage)})</h3>
-      ${
-        at.length
-          ? `<table><thead><tr><th>Tanggal</th><th>Nama</th><th>Status</th><th class="num">Hari</th><th class="num">Estimasi upah</th></tr></thead><tbody>${at.map((x) => `<tr><td>${esc(x.date)}</td><td>${esc(x.worker_name)}</td><td>${esc(x.status)}</td><td class="num">${numFmt(x.day_factor)}</td><td class="num">${rupiah(Number(x.day_factor || 0) * Number(x.daily_rate || 0))}</td></tr>`).join('')}</tbody></table>`
-          : 'Belum ada catatan kehadiran.'
-      }
+      ${at.length ? `<table><thead><tr><th>Tanggal</th><th>Nama</th><th>Status</th><th class="num">Hari</th><th class="num">Estimasi upah</th></tr></thead><tbody>${at.map((x) => `<tr><td>${esc(x.date)}</td><td>${esc(x.worker_name)}</td><td>${esc(x.status)}</td><td class="num">${numFmt(x.day_factor)}</td><td class="num">${rupiah(Number(x.day_factor || 0) * Number(x.daily_rate || 0))}</td></tr>`).join('')}</tbody></table>` : 'Belum ada catatan kehadiran.'}
 
       <h3>Rekap pengeluaran (${rupiah(totalSpent)})</h3>
-      ${
-        ex.length
-          ? `<table><thead><tr><th>Tanggal</th><th>Kategori</th><th>Uraian</th><th class="num">Jumlah</th></tr></thead><tbody>${ex.map((x) => `<tr><td>${esc(x.date)}</td><td>${esc(x.category)}</td><td>${esc(x.description)}</td><td class="num">${rupiah(x.amount)}</td></tr>`).join('')}</tbody></table>`
-          : 'Tidak ada pengeluaran.'
-      }
+      ${ex.length ? `<table><thead><tr><th>Tanggal</th><th>Kategori</th><th>Uraian</th><th class="num">Jumlah</th></tr></thead><tbody>${ex.map((x) => `<tr><td>${esc(x.date)}</td><td>${esc(x.category)}</td><td>${esc(x.description)}</td><td class="num">${rupiah(x.amount)}</td></tr>`).join('')}</tbody></table>` : 'Tidak ada pengeluaran.'}
 
       <h3>Dokumentasi (${dc.length})</h3>
-      ${
-        dc.length
-          ? `<div class="doc-grid">${dc.map((d) => {
-              const src = d.photo_data || d.photo_url || '';
-              return `<div class="doc-card">${src ? `<img src="${esc(src)}" class="doc-img" alt="${esc(d.title)}" />` : ''}<b>${esc(d.title)}</b><div class="smalltxt">${esc(d.date)}${d.location_note ? ` • ${esc(d.location_note)}` : ''}</div>${d.description ? `<div class="smalltxt">${esc(d.description)}</div>` : ''}</div>`;
-            }).join('')}</div>`
-          : 'Belum ada dokumentasi.'
-      }
+      ${dc.length ? `<div class="doc-grid">${dc.map((d) => { const src = d.photo_data || d.photo_url || ''; return `<div class="doc-card">${src ? `<img src="${esc(src)}" class="doc-img" alt="${esc(d.title)}" />` : ''}<b>${esc(d.title)}</b><div class="smalltxt">${esc(d.date)}${d.location_note ? ` • ${esc(d.location_note)}` : ''}</div>${d.description ? `<div class="smalltxt">${esc(d.description)}</div>` : ''}</div>`; }).join('')}</div>` : 'Belum ada dokumentasi.'}
 
       <h3>Anggota kerja terdaftar (${wk.length} orang)</h3>
       ${wk.map((x) => `${esc(x.name)} — ${esc(x.role || '-')} (${rupiah(x.rate)}/hari)`).join('<br>') || 'Belum ada data.'}
@@ -801,11 +1070,10 @@ function bindEventsOnce() {
     showTab('projects');
     $('pName')?.focus();
   });
-  $('printBtn')?.addEventListener('click', () => {
-    ensureReportFilterUI();
-    renderReport();
-    window.print();
-  });
+
+  ['printBtn', 'btnPrint', 'cetakBtn'].forEach((id) => $(id)?.addEventListener('click', triggerPrintReport));
+  ['saveReportBtn', 'saveHtmlBtn', 'downloadReportBtn'].forEach((id) => $(id)?.addEventListener('click', saveReportHtml));
+  ['exportExcelBtn', 'excelBtn'].forEach((id) => $(id)?.addEventListener('click', exportReportExcel));
 
   $('attWorkerSelect')?.addEventListener('change', (e) => {
     const w = state.workers.find((x) => x.id === e.target.value);
@@ -846,13 +1114,7 @@ function bindEventsOnce() {
       documentation: state.documentation,
       progress: state.progress,
     };
-    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `wakos-p2sp-backup-${today()}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
+    downloadFile(`wakos-p2sp-backup-${today()}.json`, JSON.stringify(payload, null, 2), 'application/json');
   });
 
   if ($('importBtn') && $('importFile')) {
@@ -916,6 +1178,7 @@ function bindEventsOnce() {
     state.projects.push(data);
     setActiveProject(data.id);
     e.target.reset();
+    initDefaultDates();
     render();
     showTab('dashboard');
   });
@@ -1052,6 +1315,14 @@ function bindEventsOnce() {
   });
 
   document.addEventListener('click', async (e) => {
+    const reportBtn = e.target.closest('#reports button');
+    if (reportBtn && !reportBtn.id.startsWith('wakos') && reportBtn.id !== 'repResetFilterBtn') {
+      const txt = (reportBtn.textContent || '').toLowerCase();
+      if (txt.includes('excel') || txt.includes('xls')) return exportReportExcel();
+      if (txt.includes('simpan') || txt.includes('html')) return saveReportHtml();
+      if (txt.includes('cetak') || txt.includes('pdf') || txt.includes('print')) return triggerPrintReport();
+    }
+
     const editBtn = e.target.closest('[data-edit-table]');
     if (editBtn) {
       const table = editBtn.dataset.editTable;
@@ -1189,6 +1460,7 @@ function applyAuthUI(user) {
 }
 
 async function initAuth() {
+  initDefaultDates();
   enhanceDashboardDOM();
   bindEventsOnce();
   setAuthError('');
