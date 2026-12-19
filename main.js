@@ -13,6 +13,8 @@ const state = {
   progress: [],
   activeProjectId: localStorage.getItem(ACTIVE_KEY) || null,
   pendingDocPhoto: '',
+  reportFrom: '',
+  reportTo: '',
 };
 
 const $ = (id) => document.getElementById(id);
@@ -40,59 +42,42 @@ const esc = (s) =>
       }[c])
   );
 
-function injectDashboardPolishStyles() {
-  if ($('wakosDashboardPolishStyle')) return;
+function inRange(dateStr, from, to) {
+  if (!dateStr) return true;
+  if (from && dateStr < from) return false;
+  if (to && dateStr > to) return false;
+  return true;
+}
+
+function injectProStyles() {
+  if ($('wakosProStyle')) return;
   const style = document.createElement('style');
-  style.id = 'wakosDashboardPolishStyle';
+  style.id = 'wakosProStyle';
   style.textContent = `
-    #dashboard .card.metric {
-      display: flex;
-      align-items: center;
-      gap: 13px;
-    }
-    .wakos-metric-icon {
-      width: 44px;
-      height: 44px;
-      border-radius: 50%;
-      display: grid;
-      place-items: center;
-      font-size: 19px;
-      flex-shrink: 0;
-    }
-    .wakos-metric-body {
-      min-width: 0;
-      flex: 1;
-    }
-    #dashboard .metric .hint {
-      display: inline-block;
-      background: #f1f5f9;
-      color: #64748b;
-      padding: 2px 8px;
-      border-radius: 7px;
-      font-size: 11px;
-      margin-top: 3px;
-    }
-    .wakos-panel-title {
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-    }
-    .wakos-stock-total {
-      font-weight: 700;
-      white-space: nowrap;
-    }
-    .wakos-stock-total.is-pos {
-      color: #16865b;
-    }
-    .wakos-stock-total.is-neg {
-      color: #c44949;
+    #dashboard .card.metric { display:flex; align-items:center; gap:13px; }
+    .wakos-metric-icon { width:44px; height:44px; border-radius:50%; display:grid; place-items:center; font-size:19px; flex-shrink:0; }
+    .wakos-metric-body { min-width:0; flex:1; }
+    #dashboard .metric .hint { display:inline-block; background:#f1f5f9; color:#64748b; padding:2px 8px; border-radius:7px; font-size:11px; margin-top:3px; }
+    .wakos-panel-title { display:inline-flex; align-items:center; gap:8px; }
+    .wakos-stock-total { font-weight:700; white-space:nowrap; }
+    .wakos-stock-total.is-pos { color:#16865b; }
+    .wakos-stock-total.is-neg { color:#c44949; }
+    .wakos-audit-bar { display:flex; flex-wrap:wrap; gap:8px 14px; align-items:center; padding:10px 12px; border-radius:10px; background:#f8fafc; border:1px solid var(--line); margin-bottom:14px; font-size:12px; }
+    .wakos-warn-box { padding:10px 12px; border-radius:10px; background:#fff7ed; border:1px solid #fed7aa; color:#9a3412; font-size:12px; margin:10px 0 14px; }
+    .wakos-filter-bar { display:flex; flex-wrap:wrap; gap:10px; align-items:end; margin-bottom:14px; padding:12px; border:1px solid var(--line); border-radius:12px; background:#fbfcfe; }
+    .wakos-filter-bar .field { margin-bottom:0; min-width:160px; }
+    @media print {
+      .wakos-filter-bar { display:none !important; }
+      h3 { break-after:avoid; page-break-after:avoid; }
+      table, .wakos-audit-bar, .wakos-warn-box { break-inside:avoid; page-break-inside:avoid; }
+      .wakos-sign-grid { break-inside:avoid; page-break-inside:avoid; }
     }
   `;
   document.head.appendChild(style);
 }
 
 function enhanceDashboardDOM() {
-  injectDashboardPolishStyles();
+  injectProStyles();
 
   const metricSpecs = [
     { id: 'mBudget', icon: '🪙', bg: '#e8f1ff', fg: '#2457d6' },
@@ -128,23 +113,59 @@ function enhanceDashboardDOM() {
     card.dataset.wakosPolished = '1';
   }
 
-  const summaryEl = $('projectSummary');
-  const infoPanel = summaryEl ? summaryEl.closest('.panel') : null;
-  const infoHeading = infoPanel ? infoPanel.querySelector('.panelhead h2') : null;
+  const infoPanel = $('projectSummary')?.closest('.panel');
+  const infoHeading = infoPanel?.querySelector('.panelhead h2');
   if (infoHeading && infoHeading.dataset.wakosIconAdded !== '1') {
     infoHeading.classList.add('wakos-panel-title');
     infoHeading.insertAdjacentHTML('afterbegin', '<span>📄</span>');
     infoHeading.dataset.wakosIconAdded = '1';
   }
 
-  const matSummaryEl = $('materialSummary');
-  const matPanel = matSummaryEl ? matSummaryEl.closest('.panel') : null;
-  const matHeading = matPanel ? matPanel.querySelector('h2') : null;
+  const matPanel = $('materialSummary')?.closest('.panel');
+  const matHeading = matPanel?.querySelector('h2');
   if (matHeading && matHeading.dataset.wakosIconAdded !== '1') {
     matHeading.classList.add('wakos-panel-title');
     matHeading.insertAdjacentHTML('afterbegin', '<span>📦</span>');
     matHeading.dataset.wakosIconAdded = '1';
   }
+}
+
+function ensureReportFilterUI() {
+  const reportSection = $('reports');
+  const contentEl = $('reportContent');
+  if (!reportSection || !contentEl || $('wakosReportFilterBar')) return;
+
+  const bar = document.createElement('div');
+  bar.id = 'wakosReportFilterBar';
+  bar.className = 'wakos-filter-bar no-print';
+  bar.innerHTML = `
+    <div class="field">
+      <label for="repFrom">Dari tanggal</label>
+      <input id="repFrom" type="date" />
+    </div>
+    <div class="field">
+      <label for="repTo">Sampai tanggal</label>
+      <input id="repTo" type="date" />
+    </div>
+    <button type="button" class="secondary small" id="repResetFilterBtn">Semua tanggal</button>
+  `;
+  reportSection.insertBefore(bar, contentEl);
+
+  $('repFrom')?.addEventListener('change', (e) => {
+    state.reportFrom = e.target.value || '';
+    renderReport();
+  });
+  $('repTo')?.addEventListener('change', (e) => {
+    state.reportTo = e.target.value || '';
+    renderReport();
+  });
+  $('repResetFilterBtn')?.addEventListener('click', () => {
+    state.reportFrom = '';
+    state.reportTo = '';
+    if ($('repFrom')) $('repFrom').value = '';
+    if ($('repTo')) $('repTo').value = '';
+    renderReport();
+  });
 }
 
 function activeProject() {
@@ -176,42 +197,16 @@ function showTab(tab) {
     b.classList.toggle('active', b.dataset.tab === tab);
   });
   if (tab === 'dashboard') enhanceDashboardDOM();
-  if (tab === 'reports') renderReport();
-}
-
-document.querySelectorAll('.tabs button').forEach((b) => {
-  b.addEventListener('click', () => showTab(b.dataset.tab));
-});
-if ($('goReportsBtn')) {
-  $('goReportsBtn').addEventListener('click', () => showTab('reports'));
-}
-if ($('newProjectBtn')) {
-  $('newProjectBtn').addEventListener('click', () => {
-    showTab('projects');
-    if ($('pName')) $('pName').focus();
-  });
-}
-if ($('printBtn')) {
-  $('printBtn').addEventListener('click', () => {
+  if (tab === 'reports') {
+    ensureReportFilterUI();
     renderReport();
-    window.print();
-  });
+  }
 }
 
 function dayFactorByStatus(status) {
   if (status === 'Hadir') return 1;
   if (status === 'Setengah Hari') return 0.5;
   return 0;
-}
-
-if ($('attWorkerSelect')) {
-  $('attWorkerSelect').addEventListener('change', (e) => {
-    const w = state.workers.find((x) => x.id === e.target.value);
-    if (w) {
-      if ($('attName')) $('attName').value = w.name;
-      if ($('attRate')) $('attRate').value = Number(w.rate || 0);
-    }
-  });
 }
 
 function compressImageFile(file, maxWidth = 960, quality = 0.72) {
@@ -233,27 +228,6 @@ function compressImageFile(file, maxWidth = 960, quality = 0.72) {
     };
     reader.onerror = () => reject(new Error('Gagal membaca berkas'));
     reader.readAsDataURL(file);
-  });
-}
-
-if ($('docFile')) {
-  $('docFile').addEventListener('change', async (e) => {
-    const file = e.target.files[0];
-    if (!file) {
-      state.pendingDocPhoto = '';
-      if ($('docPreview')) $('docPreview').classList.add('hidden');
-      return;
-    }
-    try {
-      const compressed = await compressImageFile(file);
-      state.pendingDocPhoto = compressed;
-      if ($('docPreview')) {
-        $('docPreview').src = compressed;
-        $('docPreview').classList.remove('hidden');
-      }
-    } catch (err) {
-      alert(err.message);
-    }
   });
 }
 
@@ -321,8 +295,7 @@ function summarizeMaterialsAll(mats) {
     }
     const item = map.get(key);
     const qty = Number(m.qty || 0);
-    const val = qty * Number(m.price || 0);
-    item.nilai += val;
+    item.nilai += qty * Number(m.price || 0);
 
     if (m.type === 'Masuk') item.masuk += qty;
     else if (m.type === 'Pembongkaran') item.pembongkaran += qty;
@@ -335,20 +308,9 @@ function summarizeMaterialsAll(mats) {
 }
 
 function renderMaterialSections(mats) {
-  const matIn = mats
-    .filter((x) => x.type === 'Masuk')
-    .slice()
-    .sort((a, b) => b.date.localeCompare(a.date));
-
-  const matDem = mats
-    .filter((x) => x.type === 'Pembongkaran')
-    .slice()
-    .sort((a, b) => b.date.localeCompare(a.date));
-
-  const matUse = mats
-    .filter((x) => x.type === 'Keluar')
-    .slice()
-    .sort((a, b) => b.date.localeCompare(a.date));
+  const matIn = mats.filter((x) => x.type === 'Masuk').slice().sort((a, b) => b.date.localeCompare(a.date));
+  const matDem = mats.filter((x) => x.type === 'Pembongkaran').slice().sort((a, b) => b.date.localeCompare(a.date));
+  const matUse = mats.filter((x) => x.type === 'Keluar').slice().sort((a, b) => b.date.localeCompare(a.date));
 
   if ($('matInCount')) $('matInCount').textContent = matIn.length + ' catatan';
   if ($('materialInTable')) {
@@ -356,67 +318,25 @@ function renderMaterialSections(mats) {
       matIn,
       [
         { label: 'Tanggal', render: (x) => esc(x.date) },
-        {
-          label: 'Material masuk',
-          render: (x) =>
-            `<b>${esc(x.name)}</b>${
-              x.note ? `<div class="smalltxt">${esc(x.note)}</div>` : ''
-            }${
-              x.condition_status
-                ? `<div class="smalltxt">Kondisi: ${esc(
-                    x.condition_status
-                  )}</div>`
-                : ''
-            }`,
-        },
-        {
-          label: 'Jumlah masuk',
-          right: true,
-          render: (x) => `<b>${numFmt(x.qty)} ${esc(x.unit)}</b>`,
-        },
-        {
-          label: 'Nilai',
-          right: true,
-          render: (x) => rupiah(Number(x.qty || 0) * Number(x.price || 0)),
-        },
+        { label: 'Material masuk', render: (x) => `<b>${esc(x.name)}</b>${x.note ? `<div class="smalltxt">${esc(x.note)}</div>` : ''}${x.condition_status ? `<div class="smalltxt">Kondisi: ${esc(x.condition_status)}</div>` : ''}` },
+        { label: 'Jumlah masuk', right: true, render: (x) => `<b>${numFmt(x.qty)} ${esc(x.unit)}</b>` },
+        { label: 'Nilai', right: true, render: (x) => rupiah(Number(x.qty || 0) * Number(x.price || 0)) },
       ],
       'Belum ada catatan material masuk.',
       'wakos_materials'
     );
   }
 
-  if ($('matDemolishCount')) {
-    $('matDemolishCount').textContent = matDem.length + ' catatan';
-  }
+  if ($('matDemolishCount')) $('matDemolishCount').textContent = matDem.length + ' catatan';
   if ($('materialDemolishTable')) {
     $('materialDemolishTable').innerHTML = rows(
       matDem,
       [
         { label: 'Tanggal', render: (x) => esc(x.date) },
-        {
-          label: 'Material pembongkaran',
-          render: (x) =>
-            `<b>${esc(x.name)}</b>${
-              x.note ? `<div class="smalltxt">${esc(x.note)}</div>` : ''
-            }`,
-        },
-        {
-          label: 'Kondisi / berita acara',
-          render: (x) =>
-            `<span class="pill pill-warn">${esc(
-              x.condition_status || 'Tercatat'
-            )}</span>`,
-        },
-        {
-          label: 'Jumlah bongkaran',
-          right: true,
-          render: (x) => `<b>${numFmt(x.qty)} ${esc(x.unit)}</b>`,
-        },
-        {
-          label: 'Taksiran',
-          right: true,
-          render: (x) => rupiah(Number(x.qty || 0) * Number(x.price || 0)),
-        },
+        { label: 'Material pembongkaran', render: (x) => `<b>${esc(x.name)}</b>${x.note ? `<div class="smalltxt">${esc(x.note)}</div>` : ''}` },
+        { label: 'Kondisi / berita acara', render: (x) => `<span class="pill pill-warn">${esc(x.condition_status || 'Tercatat')}</span>` },
+        { label: 'Jumlah bongkaran', right: true, render: (x) => `<b>${numFmt(x.qty)} ${esc(x.unit)}</b>` },
+        { label: 'Taksiran', right: true, render: (x) => rupiah(Number(x.qty || 0) * Number(x.price || 0)) },
       ],
       'Belum ada catatan material pembongkaran.',
       'wakos_materials'
@@ -429,27 +349,9 @@ function renderMaterialSections(mats) {
       matUse,
       [
         { label: 'Tanggal', render: (x) => esc(x.date) },
-        {
-          label: 'Material pakai',
-          render: (x) =>
-            `<b>${esc(x.name)}</b>${
-              x.note ? `<div class="smalltxt">${esc(x.note)}</div>` : ''
-            }${
-              x.condition_status
-                ? `<div class="smalltxt">Ket: ${esc(x.condition_status)}</div>`
-                : ''
-            }`,
-        },
-        {
-          label: 'Jumlah pakai',
-          right: true,
-          render: (x) => `<b>${numFmt(x.qty)} ${esc(x.unit)}</b>`,
-        },
-        {
-          label: 'Nilai',
-          right: true,
-          render: (x) => rupiah(Number(x.qty || 0) * Number(x.price || 0)),
-        },
+        { label: 'Material pakai', render: (x) => `<b>${esc(x.name)}</b>${x.note ? `<div class="smalltxt">${esc(x.note)}</div>` : ''}${x.condition_status ? `<div class="smalltxt">Ket: ${esc(x.condition_status)}</div>` : ''}` },
+        { label: 'Jumlah pakai', right: true, render: (x) => `<b>${numFmt(x.qty)} ${esc(x.unit)}</b>` },
+        { label: 'Nilai', right: true, render: (x) => rupiah(Number(x.qty || 0) * Number(x.price || 0)) },
       ],
       'Belum ada catatan material pakai.',
       'wakos_materials'
@@ -459,39 +361,25 @@ function renderMaterialSections(mats) {
   return { matIn, matDem, matUse };
 }
 
-function renderKopSekolah(project) {
+function renderKopSekolah(project, periodeLabel = 'Semua periode') {
   return `
     <div style="display:flex;align-items:center;justify-content:space-between;gap:16px;padding-bottom:10px;border-bottom:3px double #14243a;margin-bottom:14px">
-      <img
-        src="logo-kiri.png"
-        alt="Logo Pemda"
-        onerror="this.style.display='none'"
-        style="width:68px;height:68px;object-fit:contain;flex-shrink:0"
-      />
+      <img src="logo-kiri.png" alt="Logo Pemda" onerror="this.style.display='none'" style="width:68px;height:68px;object-fit:contain;flex-shrink:0" />
       <div style="text-align:center;line-height:1.35;flex:1">
         <div style="font-size:13px;font-weight:700;letter-spacing:0.4px">PEMERINTAH KABUPATEN MANGGARAI TIMUR</div>
         <div style="font-size:14px;font-weight:700;letter-spacing:0.4px">DINAS PENDIDIKAN DAN KEBUDAYAAN</div>
         <div style="font-size:16px;font-weight:800;letter-spacing:0.5px">UPTD SMP NEGERI 14 BORONG</div>
-        <div style="font-size:11.5px;margin-top:2px">Alamat: Wakos desa Poco Ri'i kecamatan Borong</div>
+        <div style="font-size:11.5px;margin-top:2px">Alamat: Wakos, Desa Poco Ri'i, Kecamatan Borong</div>
       </div>
-      <img
-        src="logo-kanan.png"
-        alt="Logo Tut Wuri Handayani"
-        onerror="this.style.display='none'"
-        style="width:68px;height:68px;object-fit:contain;flex-shrink:0"
-      />
+      <img src="logo-kanan.png" alt="Logo Tut Wuri Handayani" onerror="this.style.display='none'" style="width:68px;height:68px;object-fit:contain;flex-shrink:0" />
     </div>
-    <div style="text-align:center;margin-bottom:16px">
-      <h2 style="margin:0;font-size:16px;text-transform:uppercase;letter-spacing:0.6px">ravitalisasi Smp Negeri 14 Borong</h2>
+    <div style="text-align:center;margin-bottom:14px">
+      <h2 style="margin:0;font-size:16px;text-transform:uppercase;letter-spacing:0.6px">Revitalisasi SMP Negeri 14 Borong</h2>
       <div class="smalltxt" style="margin-top:4px">
-        Klien: ${esc(project?.client || '-')} • Lokasi: ${esc(
-    project?.location || '-'
-  )} • Pelaksana: ${esc(project?.contractor || '-')}
+        Proyek: ${esc(project?.name || '-')} • Pemilik: ${esc(project?.client || '-')} • Lokasi: ${esc(project?.location || '-')} • Pelaksana: ${esc(project?.contractor || '-')}
       </div>
       <div class="smalltxt">
-        Periode: ${esc(project?.start_date || '-')} s.d. ${esc(
-    project?.end_date || '-'
-  )} • Status: ${esc(project?.status || '-')}
+        Periode Cetak: <b>${esc(periodeLabel)}</b> • Tanggal Cetak: ${esc(today())} • Status: ${esc(project?.status || '-')}
       </div>
     </div>
   `;
@@ -509,9 +397,7 @@ function summarizeAttendanceByWorker(atts, workers) {
   const map = new Map();
   for (const a of atts || []) {
     const cleanName = (a.worker_name || '').trim() || 'Tanpa nama';
-    const key = a.worker_id
-      ? `id:${a.worker_id}`
-      : `name:${cleanName.toLowerCase()}`;
+    const key = a.worker_id ? `id:${a.worker_id}` : `name:${cleanName.toLowerCase()}`;
     const factor = Number(a.day_factor ?? dayFactorByStatus(a.status) ?? 0);
     const rate =
       Number(a.daily_rate || 0) ||
@@ -520,12 +406,7 @@ function summarizeAttendanceByWorker(atts, workers) {
       0;
 
     if (!map.has(key)) {
-      map.set(key, {
-        name: cleanName,
-        totalDays: 0,
-        totalWage: 0,
-        entries: 0,
-      });
+      map.set(key, { name: cleanName, totalDays: 0, totalWage: 0, entries: 0 });
     }
     const row = map.get(key);
     row.name = cleanName;
@@ -543,15 +424,10 @@ function render() {
   const sel = $('projectSelect');
   if (sel) {
     sel.innerHTML = state.projects.length
-      ? state.projects
-          .map((p) => `<option value="${esc(p.id)}">${esc(p.name)}</option>`)
-          .join('')
+      ? state.projects.map((p) => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('')
       : '<option value="">Belum ada proyek</option>';
 
-    if (
-      state.activeProjectId &&
-      state.projects.some((p) => p.id === state.activeProjectId)
-    ) {
+    if (state.activeProjectId && state.projects.some((p) => p.id === state.activeProjectId)) {
       sel.value = state.activeProjectId;
     } else if (state.projects.length) {
       setActiveProject(state.projects[0].id);
@@ -574,14 +450,7 @@ function render() {
   if ($('attWorkerSelect')) {
     $('attWorkerSelect').innerHTML =
       '<option value="">-- Pilih pekerja terdaftar (opsional) --</option>' +
-      workers
-        .map(
-          (w) =>
-            `<option value="${esc(w.id)}">${esc(w.name)}${
-              w.role ? ` (${esc(w.role)})` : ''
-            }</option>`
-        )
-        .join('');
+      workers.map((w) => `<option value="${esc(w.id)}">${esc(w.name)}${w.role ? ` (${esc(w.role)})` : ''}</option>`).join('');
   }
 
   const spent = exps.reduce((s, x) => s + Number(x.amount || 0), 0);
@@ -595,93 +464,49 @@ function render() {
     $('mBalance').textContent = rupiah(balance);
     $('mBalance').className = balance < 0 ? 'negative' : '';
   }
-  if ($('mProgress')) {
-    $('mProgress').textContent = (latest ? Number(latest.percent) : 0) + '%';
-  }
+  if ($('mProgress')) $('mProgress').textContent = (latest ? Number(latest.percent) : 0) + '%';
 
   const pct = budget > 0 ? Math.round((spent / budget) * 100) : 0;
   if ($('budgetPercent')) $('budgetPercent').textContent = pct + '%';
-  if ($('budgetBar')) {
-    $('budgetBar').style.width =
-      Math.min(100, budget > 0 ? (spent / budget) * 100 : 0) + '%';
-  }
+  if ($('budgetBar')) $('budgetBar').style.width = Math.min(100, budget > 0 ? (spent / budget) * 100 : 0) + '%';
 
-  if ($('projectStatus')) {
-    $('projectStatus').textContent = p?.status || 'Belum ada proyek';
-  }
+  if ($('projectStatus')) $('projectStatus').textContent = p?.status || 'Belum ada proyek';
   if ($('projectSummary')) {
     $('projectSummary').innerHTML = p
-      ? `<div style="font-size:16px;font-weight:800;color:var(--ink);margin-bottom:6px">${esc(
-          p.name
-        )}</div>
+      ? `<div style="font-size:16px;font-weight:800;color:var(--ink);margin-bottom:6px">${esc(p.name)}</div>
          <p class="smalltxt" style="line-height:1.55">
            Pemilik: ${esc(p.client || '-')}<br>
            Lokasi: ${esc(p.location || '-')}<br>
            Pelaksana: ${esc(p.contractor || '-')}<br>
            Periode: ${esc(p.start_date || '-')} s.d. ${esc(p.end_date || '-')}
          </p>
-         ${
-           p.notes
-             ? `<p style="font-weight:700;margin:8px 0 10px">${esc(p.notes)}</p>`
-             : ''
-         }
+         ${p.notes ? `<p style="font-weight:700;margin:8px 0 10px">${esc(p.notes)}</p>` : ''}
          <div class="no-print" style="display:flex;gap:8px;margin-top:8px;margin-bottom:14px">
-           <button class="secondary small" data-edit-table="wakos_projects" data-edit-id="${esc(
-             p.id
-           )}">Edit</button>
-           <button class="danger small" data-del-table="wakos_projects" data-del-id="${esc(
-             p.id
-           )}">Hapus</button>
+           <button class="secondary small" data-edit-table="wakos_projects" data-edit-id="${esc(p.id)}">Edit</button>
+           <button class="danger small" data-del-table="wakos_projects" data-del-id="${esc(p.id)}">Hapus</button>
          </div>`
       : 'Belum ada proyek. Tambahkan data melalui menu Data proyek.';
   }
 
   const { matIn, matDem, matUse } = renderMaterialSections(mats);
   const allMatTotals = summarizeMaterialsAll(mats);
-  const totalHariKerja = atts.reduce(
-    (s, x) => s + Number(x.day_factor || 0),
-    0
-  );
-  const totalEstimasiUpah = atts.reduce(
-    (s, x) => s + Number(x.day_factor || 0) * Number(x.daily_rate || 0),
-    0
-  );
+  const workerSummary = summarizeAttendanceByWorker(atts, workers);
+  const totalHariKerja = workerSummary.reduce((s, x) => s + Number(x.totalDays || 0), 0);
+  const totalEstimasiUpah = workerSummary.reduce((s, x) => s + Number(x.totalWage || 0), 0);
 
   if ($('materialSummary')) {
     $('materialSummary').innerHTML = `
-      <div style="display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--line)">
-        <span>Material masuk</span><b>${matIn.length}</b>
-      </div>
-      <div style="display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--line)">
-        <span>Material pembongkaran</span><b>${matDem.length}</b>
-      </div>
-      <div style="display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--line)">
-        <span>Material pakai</span><b>${matUse.length}</b>
-      </div>
-      <div style="display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--line)">
-        <span>Total hari hadir anggota kerja</span><b>${numFmt(
-          totalHariKerja
-        )} hari</b>
-      </div>
-      <div style="display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--line)">
-        <span>Estimasi akumulasi upah hadir</span><b>${rupiah(
-          totalEstimasiUpah
-        )}</b>
-      </div>
+      <div style="display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--line)"><span>Material masuk</span><b>${matIn.length}</b></div>
+      <div style="display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--line)"><span>Material pembongkaran</span><b>${matDem.length}</b></div>
+      <div style="display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--line)"><span>Material pakai</span><b>${matUse.length}</b></div>
+      <div style="display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--line)"><span>Total hari hadir anggota kerja</span><b>${numFmt(totalHariKerja)} hari</b></div>
+      <div style="display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--line)"><span>Estimasi akumulasi upah hadir</span><b>${rupiah(totalEstimasiUpah)}</b></div>
       ${
         allMatTotals.length
-          ? `<div style="margin-top:6px">${allMatTotals
-              .map(
-                (st) => `<div class="stock-row">
-                  <span><b>${esc(st.name)}</b> <span class="smalltxt">(${esc(
-                  st.unit
-                )})</span></span>
-                  <span class="wakos-stock-total ${
-                    st.totalKeseluruhan < 0 ? 'is-neg' : 'is-pos'
-                  }">Total : ${numFmt(st.totalKeseluruhan)}</span>
-                </div>`
-              )
-              .join('')}</div>`
+          ? `<div style="margin-top:6px">${allMatTotals.map((st) => `<div class="stock-row">
+              <span><b>${esc(st.name)}</b> <span class="smalltxt">(${esc(st.unit)})</span></span>
+              <span class="wakos-stock-total ${st.totalKeseluruhan < 0 ? 'is-neg' : 'is-pos'}">Total : ${numFmt(st.totalKeseluruhan)}</span>
+            </div>`).join('')}</div>`
           : ''
       }
     `;
@@ -690,127 +515,35 @@ function render() {
   if ($('recentActivity')) {
     $('recentActivity').innerHTML =
       [
-        ...exps.map((x) => ({
-          date: x.date,
-          title: `Pengeluaran: ${x.description}`,
-          detail: rupiah(x.amount),
-        })),
-        ...mats.map((x) => ({
-          date: x.date,
-          title: `Material (${x.type === 'Keluar' ? 'Pakai' : x.type}): ${
-            x.name
-          }`,
-          detail: `${numFmt(x.qty)} ${x.unit}`,
-        })),
-        ...atts.map((x) => ({
-          date: x.date,
-          title: `Hadir: ${x.worker_name} (${x.status})`,
-          detail: `${numFmt(x.day_factor)} hr`,
-        })),
-        ...docs.map((x) => ({
-          date: x.date,
-          title: `Dokumentasi: ${x.title}`,
-          detail: x.location_note || 'Foto',
-        })),
-        ...prs.map((x) => ({
-          date: x.date,
-          title: 'Progres pekerjaan',
-          detail: `${x.percent}%`,
-        })),
+        ...exps.map((x) => ({ date: x.date, title: `Pengeluaran: ${x.description}`, detail: rupiah(x.amount) })),
+        ...mats.map((x) => ({ date: x.date, title: `Material (${x.type === 'Keluar' ? 'Pakai' : x.type}): ${x.name}`, detail: `${numFmt(x.qty)} ${x.unit}` })),
+        ...atts.map((x) => ({ date: x.date, title: `Hadir: ${x.worker_name} (${x.status})`, detail: `${numFmt(x.day_factor)} hr` })),
+        ...docs.map((x) => ({ date: x.date, title: `Dokumentasi: ${x.title}`, detail: x.location_note || 'Foto' })),
+        ...prs.map((x) => ({ date: x.date, title: 'Progres pekerjaan', detail: `${x.percent}%` })),
       ]
         .sort((a, b) => b.date.localeCompare(a.date))
         .slice(0, 7)
-        .map(
-          (x) => `
-          <div style="display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px solid var(--line)">
-            <div><b>${esc(x.title)}</b><div class="smalltxt">${esc(
-            x.date
-          )}</div></div>
-            <b>${esc(x.detail)}</b>
-          </div>
-        `
-        )
+        .map((x) => `<div style="display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px solid var(--line)"><div><b>${esc(x.title)}</b><div class="smalltxt">${esc(x.date)}</div></div><b>${esc(x.detail)}</b></div>`)
         .join('') || '<div class="empty">Belum ada aktivitas yang dicatat.</div>';
   }
 
-  if ($('matSummaryCount')) {
-    $('matSummaryCount').textContent = allMatTotals.length + ' jenis material';
-  }
+  if ($('matSummaryCount')) $('matSummaryCount').textContent = allMatTotals.length + ' jenis material';
   if ($('materialTotalTable')) {
     $('materialTotalTable').innerHTML = allMatTotals.length
-      ? `<table>
-          <thead>
-            <tr>
-              <th>Nama material</th>
-              <th>Satuan</th>
-              <th class="num">Total masuk</th>
-              <th class="num">Pembongkaran</th>
-              <th class="num">Pakai</th>
-              <th class="num">Total keseluruhan</th>
-              <th class="num">Taksiran nilai</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${allMatTotals
-              .map(
-                (s) => `
-              <tr>
-                <td><b>${esc(s.name)}</b></td>
-                <td>${esc(s.unit)}</td>
-                <td class="num">${numFmt(s.masuk)}</td>
-                <td class="num">${numFmt(s.pembongkaran)}</td>
-                <td class="num">${numFmt(s.keluar)}</td>
-                <td class="num"><b class="${
-                  s.totalKeseluruhan < 0 ? 'negative' : 'positive'
-                }">${numFmt(s.totalKeseluruhan)}</b></td>
-                <td class="num">${rupiah(s.nilai)}</td>
-              </tr>
-            `
-              )
-              .join('')}
-          </tbody>
-        </table>`
+      ? `<table><thead><tr><th>Nama material</th><th>Satuan</th><th class="num">Total masuk</th><th class="num">Pembongkaran</th><th class="num">Pakai</th><th class="num">Total keseluruhan</th><th class="num">Taksiran nilai</th></tr></thead><tbody>${allMatTotals.map((s) => `<tr><td><b>${esc(s.name)}</b>${s.totalKeseluruhan < 0 ? ' <span class="pill pill-warn">Selisih</span>' : ''}</td><td>${esc(s.unit)}</td><td class="num">${numFmt(s.masuk)}</td><td class="num">${numFmt(s.pembongkaran)}</td><td class="num">${numFmt(s.keluar)}</td><td class="num"><b class="${s.totalKeseluruhan < 0 ? 'negative' : 'positive'}">${numFmt(s.totalKeseluruhan)}</b></td><td class="num">${rupiah(s.nilai)}</td></tr>`).join('')}</tbody></table>`
       : '<div class="empty">Belum ada data material untuk dihitung totalnya.</div>';
   }
 
-  if ($('attSummaryText')) {
-    $('attSummaryText').textContent = `${atts.length} entri • ${numFmt(
-      totalHariKerja
-    )} hari • Estimasi ${rupiah(totalEstimasiUpah)}`;
-  }
+  if ($('attSummaryText')) $('attSummaryText').textContent = `${atts.length} entri • ${numFmt(totalHariKerja)} hari • Estimasi ${rupiah(totalEstimasiUpah)}`;
   if ($('attendanceTable')) {
     $('attendanceTable').innerHTML = rows(
       atts.slice().sort((a, b) => b.date.localeCompare(a.date)),
       [
         { label: 'Tanggal', render: (x) => esc(x.date) },
-        {
-          label: 'Anggota kerja',
-          render: (x) =>
-            `<b>${esc(x.worker_name)}</b>${
-              x.note ? `<div class="smalltxt">${esc(x.note)}</div>` : ''
-            }`,
-        },
-        {
-          label: 'Status',
-          render: (x) => {
-            const cls =
-              x.status === 'Hadir'
-                ? 'pill-ok'
-                : x.status === 'Setengah Hari'
-                ? 'pill-warn'
-                : '';
-            return `<span class="pill ${cls}">${esc(x.status)}</span>`;
-          },
-        },
+        { label: 'Anggota kerja', render: (x) => `<b>${esc(x.worker_name)}</b>${x.note ? `<div class="smalltxt">${esc(x.note)}</div>` : ''}` },
+        { label: 'Status', render: (x) => `<span class="pill ${x.status === 'Hadir' ? 'pill-ok' : x.status === 'Setengah Hari' ? 'pill-warn' : ''}">${esc(x.status)}</span>` },
         { label: 'Hari', right: true, render: (x) => numFmt(x.day_factor) },
-        {
-          label: 'Estimasi upah',
-          right: true,
-          render: (x) =>
-            `<b>${rupiah(
-              Number(x.day_factor || 0) * Number(x.daily_rate || 0)
-            )}</b>`,
-        },
+        { label: 'Estimasi upah', right: true, render: (x) => `<b>${rupiah(Number(x.day_factor || 0) * Number(x.daily_rate || 0))}</b>` },
       ],
       'Belum ada catatan daftar hadir.',
       'wakos_attendance',
@@ -821,52 +554,10 @@ function render() {
   if ($('docCount')) $('docCount').textContent = docs.length + ' dokumentasi';
   if ($('docList')) {
     $('docList').innerHTML = docs.length
-      ? docs
-          .slice()
-          .sort((a, b) => b.date.localeCompare(a.date))
-          .map((d) => {
-            const imgSrc = d.photo_data || d.photo_url || '';
-            return `
-              <div class="doc-card">
-                ${
-                  imgSrc
-                    ? `<img src="${esc(imgSrc)}" class="doc-img" alt="${esc(
-                        d.title
-                      )}" />`
-                    : ''
-                }
-                <div>
-                  <div class="smalltxt">${esc(d.date)}${
-              d.location_note ? ` • ${esc(d.location_note)}` : ''
-            }</div>
-                  <b>${esc(d.title)}</b>
-                  ${
-                    d.description
-                      ? `<div class="smalltxt" style="margin-top:4px">${esc(
-                          d.description
-                        )}</div>`
-                      : ''
-                  }
-                  ${
-                    d.photo_url
-                      ? `<div style="margin-top:6px"><a href="${esc(
-                          d.photo_url
-                        )}" target="_blank" rel="noopener noreferrer" class="smalltxt">Buka tautan foto ↗</a></div>`
-                      : ''
-                  }
-                </div>
-                <div class="no-print" style="display:flex;gap:6px;margin-top:auto">
-                  <button class="secondary small" data-edit-table="wakos_documentation" data-edit-id="${esc(
-                    d.id
-                  )}">Edit</button>
-                  <button class="danger small" data-del-table="wakos_documentation" data-del-id="${esc(
-                    d.id
-                  )}">Hapus</button>
-                </div>
-              </div>
-            `;
-          })
-          .join('')
+      ? docs.slice().sort((a, b) => b.date.localeCompare(a.date)).map((d) => {
+          const imgSrc = d.photo_data || d.photo_url || '';
+          return `<div class="doc-card">${imgSrc ? `<img src="${esc(imgSrc)}" class="doc-img" alt="${esc(d.title)}" />` : ''}<div><div class="smalltxt">${esc(d.date)}${d.location_note ? ` • ${esc(d.location_note)}` : ''}</div><b>${esc(d.title)}</b>${d.description ? `<div class="smalltxt" style="margin-top:4px">${esc(d.description)}</div>` : ''}${d.photo_url ? `<div style="margin-top:6px"><a href="${esc(d.photo_url)}" target="_blank" rel="noopener noreferrer" class="smalltxt">Buka tautan foto ↗</a></div>` : ''}</div><div class="no-print" style="display:flex;gap:6px;margin-top:auto"><button class="secondary small" data-edit-table="wakos_documentation" data-edit-id="${esc(d.id)}">Edit</button><button class="danger small" data-del-table="wakos_documentation" data-del-id="${esc(d.id)}">Hapus</button></div></div>`;
+        }).join('')
       : '<div class="empty full">Belum ada dokumentasi proyek.</div>';
   }
 
@@ -877,18 +568,8 @@ function render() {
       [
         { label: 'Tanggal', render: (x) => esc(x.date) },
         { label: 'Kategori', render: (x) => esc(x.category) },
-        {
-          label: 'Uraian',
-          render: (x) =>
-            `<b>${esc(x.description)}</b><div class="smalltxt">${esc(
-              x.note || ''
-            )}</div>`,
-        },
-        {
-          label: 'Jumlah',
-          right: true,
-          render: (x) => `<b>${rupiah(x.amount)}</b>`,
-        },
+        { label: 'Uraian', render: (x) => `<b>${esc(x.description)}</b><div class="smalltxt">${esc(x.note || '')}</div>` },
+        { label: 'Jumlah', right: true, render: (x) => `<b>${rupiah(x.amount)}</b>` },
       ],
       'Belum ada pengeluaran.',
       'wakos_expenses'
@@ -914,20 +595,8 @@ function render() {
       prs.slice().sort((a, b) => b.date.localeCompare(a.date)),
       [
         { label: 'Tanggal', render: (x) => esc(x.date) },
-        {
-          label: 'Progres',
-          right: true,
-          render: (x) => `<b>${x.percent}%</b>`,
-        },
-        {
-          label: 'Pekerjaan',
-          render: (x) =>
-            `${esc(x.work)}${
-              x.issue
-                ? `<div class="smalltxt">Catatan: ${esc(x.issue)}</div>`
-                : ''
-            }`,
-        },
+        { label: 'Progres', right: true, render: (x) => `<b>${x.percent}%</b>` },
+        { label: 'Pekerjaan', render: (x) => `${esc(x.work)}${x.issue ? `<div class="smalltxt">Catatan: ${esc(x.issue)}</div>` : ''}` },
       ],
       'Belum ada laporan progres.',
       'wakos_progress'
@@ -935,6 +604,7 @@ function render() {
   }
 
   if ($('reports') && !$('reports').classList.contains('hidden')) {
+    ensureReportFilterUI();
     renderReport();
   }
 }
@@ -942,245 +612,137 @@ function render() {
 function renderReport() {
   const p = activeProject();
   if (!p) {
-    if ($('reportContent')) {
-      $('reportContent').innerHTML = '<div class="empty">Belum ada proyek.</div>';
-    }
+    if ($('reportContent')) $('reportContent').innerHTML = '<div class="empty">Belum ada proyek.</div>';
     return;
   }
-  const ex = state.expenses.filter((x) => x.project_id === p.id);
-  const ma = state.materials.filter((x) => x.project_id === p.id);
-  const at = state.attendance.filter((x) => x.project_id === p.id);
-  const dc = state.documentation.filter((x) => x.project_id === p.id);
-  const pr = state.progress.filter((x) => x.project_id === p.id);
+
+  const from = state.reportFrom;
+  const to = state.reportTo;
+  const periodeLabel = from || to ? `${from || 'Awal'} s.d. ${to || 'Akhir'}` : 'Semua periode';
+
+  const ex = state.expenses.filter((x) => x.project_id === p.id && inRange(x.date, from, to));
+  const ma = state.materials.filter((x) => x.project_id === p.id && inRange(x.date, from, to));
+  const at = state.attendance.filter((x) => x.project_id === p.id && inRange(x.date, from, to));
+  const dc = state.documentation.filter((x) => x.project_id === p.id && inRange(x.date, from, to));
+  const pr = state.progress.filter((x) => x.project_id === p.id && inRange(x.date, from, to));
   const wk = state.workers.filter((x) => x.project_id === p.id);
 
   const totalSpent = ex.reduce((s, x) => s + Number(x.amount || 0), 0);
+  const wageSpent = ex
+    .filter((x) => String(x.category || '').toLowerCase().includes('upah'))
+    .reduce((s, x) => s + Number(x.amount || 0), 0);
+
   const latest = pr.slice().sort((a, b) => b.date.localeCompare(a.date))[0];
   const allTotals = summarizeMaterialsAll(ma);
+  const negativeMaterials = allTotals.filter((s) => s.totalKeseluruhan < 0);
+
   const matIn = ma.filter((x) => x.type === 'Masuk');
   const matDem = ma.filter((x) => x.type === 'Pembongkaran');
   const matUse = ma.filter((x) => x.type === 'Keluar');
+
   const workerSummary = summarizeAttendanceByWorker(at, wk);
-  const totalDays = workerSummary.reduce(
-    (s, x) => s + Number(x.totalDays || 0),
-    0
-  );
-  const totalEstWage = workerSummary.reduce(
-    (s, x) => s + Number(x.totalWage || 0),
-    0
-  );
+  const totalDays = workerSummary.reduce((s, x) => s + Number(x.totalDays || 0), 0);
+  const totalEstWage = workerSummary.reduce((s, x) => s + Number(x.totalWage || 0), 0);
+  const wageGap = totalEstWage - wageSpent;
 
   if ($('reportContent')) {
     $('reportContent').innerHTML = `
-      ${renderKopSekolah(p)}
+      ${renderKopSekolah(p, periodeLabel)}
+      <div class="wakos-audit-bar">
+        <span><b>Ringkasan Audit:</b></span>
+        <span>Material: <b>${ma.length}</b></span>
+        <span>Hadir: <b>${at.length}</b></span>
+        <span>Pengeluaran: <b>${ex.length}</b></span>
+        <span>Dokumentasi: <b>${dc.length}</b></span>
+        <span>Selisih upah (estimasi − kas upah): <b class="${wageGap === 0 ? 'positive' : 'negative'}">${rupiah(wageGap)}</b></span>
+      </div>
+
+      ${
+        negativeMaterials.length
+          ? `<div class="wakos-warn-box"><b>Perhatian stok minus:</b> ${negativeMaterials
+              .map((m) => `${esc(m.name)} (${numFmt(m.totalKeseluruhan)} ${esc(m.unit)})`)
+              .join(', ')}. Periksa kembali catatan material masuk/pembongkaran atau satuan.</div>`
+          : ''
+      }
+
       <div class="cards">
-        <div class="card"><div class="label">Anggaran</div><strong>${rupiah(
-          p.budget
-        )}</strong></div>
-        <div class="card"><div class="label">Pengeluaran</div><strong>${rupiah(
-          totalSpent
-        )}</strong></div>
-        <div class="card"><div class="label">Sisa anggaran</div><strong>${rupiah(
-          Number(p.budget || 0) - totalSpent
-        )}</strong></div>
-        <div class="card"><div class="label">Progres terakhir</div><strong>${
-          latest ? latest.percent : 0
-        }%</strong></div>
+        <div class="card"><div class="label">Anggaran</div><strong>${rupiah(p.budget)}</strong></div>
+        <div class="card"><div class="label">Pengeluaran</div><strong>${rupiah(totalSpent)}</strong></div>
+        <div class="card"><div class="label">Sisa anggaran</div><strong>${rupiah(Number(p.budget || 0) - totalSpent)}</strong></div>
+        <div class="card"><div class="label">Progres terakhir</div><strong>${latest ? latest.percent : 0}%</strong></div>
       </div>
 
       <h3>Total keseluruhan tiap material</h3>
       ${
         allTotals.length
-          ? `<table><thead><tr><th>Material</th><th>Satuan</th><th class="num">Masuk</th><th class="num">Pembongkaran</th><th class="num">Pakai</th><th class="num">Total</th></tr></thead><tbody>${allTotals
-              .map(
-                (s) =>
-                  `<tr><td>${esc(s.name)}</td><td>${esc(
-                    s.unit
-                  )}</td><td class="num">${numFmt(
-                    s.masuk
-                  )}</td><td class="num">${numFmt(
-                    s.pembongkaran
-                  )}</td><td class="num">${numFmt(
-                    s.keluar
-                  )}</td><td class="num"><b>${numFmt(
-                    s.totalKeseluruhan
-                  )}</b></td></tr>`
-              )
-              .join('')}</tbody></table>`
+          ? `<table><thead><tr><th>Material</th><th>Satuan</th><th class="num">Masuk</th><th class="num">Pembongkaran</th><th class="num">Pakai</th><th class="num">Total</th></tr></thead><tbody>${allTotals.map((s) => `<tr><td>${esc(s.name)}</td><td>${esc(s.unit)}</td><td class="num">${numFmt(s.masuk)}</td><td class="num">${numFmt(s.pembongkaran)}</td><td class="num">${numFmt(s.keluar)}</td><td class="num"><b class="${s.totalKeseluruhan < 0 ? 'negative' : 'positive'}">${numFmt(s.totalKeseluruhan)}</b></td></tr>`).join('')}</tbody></table>`
           : 'Belum ada data material.'
       }
 
       <h3>Daftar material masuk (${matIn.length})</h3>
       ${
         matIn.length
-          ? `<table><thead><tr><th>Tanggal</th><th>Material</th><th>Keterangan</th><th class="num">Jumlah</th></tr></thead><tbody>${matIn
-              .map(
-                (x) =>
-                  `<tr><td>${esc(x.date)}</td><td>${esc(x.name)}</td><td>${esc(
-                    x.note || '-'
-                  )}</td><td class="num">${numFmt(x.qty)} ${esc(
-                    x.unit
-                  )}</td></tr>`
-              )
-              .join('')}</tbody></table>`
+          ? `<table><thead><tr><th>Tanggal</th><th>Material</th><th>Keterangan</th><th class="num">Jumlah</th></tr></thead><tbody>${matIn.map((x) => `<tr><td>${esc(x.date)}</td><td>${esc(x.name)}</td><td>${esc(x.note || '-')}</td><td class="num">${numFmt(x.qty)} ${esc(x.unit)}</td></tr>`).join('')}</tbody></table>`
           : 'Belum ada material masuk.'
       }
 
       <h3>Daftar material pembongkaran (${matDem.length})</h3>
       ${
         matDem.length
-          ? `<table><thead><tr><th>Tanggal</th><th>Material</th><th>Kondisi</th><th>Keterangan</th><th class="num">Jumlah</th></tr></thead><tbody>${matDem
-              .map(
-                (x) =>
-                  `<tr><td>${esc(x.date)}</td><td>${esc(x.name)}</td><td>${esc(
-                    x.condition_status || '-'
-                  )}</td><td>${esc(x.note || '-')}</td><td class="num">${numFmt(
-                    x.qty
-                  )} ${esc(x.unit)}</td></tr>`
-              )
-              .join('')}</tbody></table>`
+          ? `<table><thead><tr><th>Tanggal</th><th>Material</th><th>Kondisi</th><th>Keterangan</th><th class="num">Jumlah</th></tr></thead><tbody>${matDem.map((x) => `<tr><td>${esc(x.date)}</td><td>${esc(x.name)}</td><td>${esc(x.condition_status || '-')}</td><td>${esc(x.note || '-')}</td><td class="num">${numFmt(x.qty)} ${esc(x.unit)}</td></tr>`).join('')}</tbody></table>`
           : 'Belum ada material pembongkaran.'
       }
 
       <h3>Daftar material pakai (${matUse.length})</h3>
       ${
         matUse.length
-          ? `<table><thead><tr><th>Tanggal</th><th>Material</th><th>Keterangan</th><th class="num">Jumlah</th></tr></thead><tbody>${matUse
-              .map(
-                (x) =>
-                  `<tr><td>${esc(x.date)}</td><td>${esc(x.name)}</td><td>${esc(
-                    x.note || x.condition_status || '-'
-                  )}</td><td class="num">${numFmt(x.qty)} ${esc(
-                    x.unit
-                  )}</td></tr>`
-              )
-              .join('')}</tbody></table>`
+          ? `<table><thead><tr><th>Tanggal</th><th>Material</th><th>Keterangan</th><th class="num">Jumlah</th></tr></thead><tbody>${matUse.map((x) => `<tr><td>${esc(x.date)}</td><td>${esc(x.name)}</td><td>${esc(x.note || x.condition_status || '-')}</td><td class="num">${numFmt(x.qty)} ${esc(x.unit)}</td></tr>`).join('')}</tbody></table>`
           : 'Belum ada material pakai.'
       }
 
-      <h3>Rekap jumlah hari kerja & uang per tenaga kerja (${
-        workerSummary.length
-      } orang)</h3>
+      <h3>Rekap jumlah hari kerja & uang per tenaga kerja (${workerSummary.length} orang)</h3>
       ${
         workerSummary.length
-          ? `<table><thead><tr><th>Nama anggota kerja</th><th class="num">Jumlah entri</th><th class="num">Total hari kerja</th><th class="num">Total uang tenaga kerja</th></tr></thead><tbody>${workerSummary
-              .map(
-                (w) =>
-                  `<tr><td><b>${esc(w.name)}</b></td><td class="num">${
-                    w.entries
-                  }</td><td class="num"><b>${numFmt(
-                    w.totalDays
-                  )} hari</b></td><td class="num"><b>${rupiah(
-                    w.totalWage
-                  )}</b></td></tr>`
-              )
-              .join(
-                ''
-              )}</tbody><tfoot><tr><th>Total keseluruhan</th><th class="num">${
-                at.length
-              }</th><th class="num">${numFmt(
-                totalDays
-              )} hari</th><th class="num">${rupiah(
-                totalEstWage
-              )}</th></tr></tfoot></table>`
+          ? `<table><thead><tr><th>Nama anggota kerja</th><th class="num">Jumlah entri</th><th class="num">Total hari kerja</th><th class="num">Total uang tenaga kerja</th></tr></thead><tbody>${workerSummary.map((w) => `<tr><td><b>${esc(w.name)}</b></td><td class="num">${w.entries}</td><td class="num"><b>${numFmt(w.totalDays)} hari</b></td><td class="num"><b>${rupiah(w.totalWage)}</b></td></tr>`).join('')}</tbody><tfoot><tr><th>Total keseluruhan</th><th class="num">${at.length}</th><th class="num">${numFmt(totalDays)} hari</th><th class="num">${rupiah(totalEstWage)}</th></tr></tfoot></table>`
           : 'Belum ada data daftar hadir tenaga kerja.'
       }
 
-      <h3>Daftar hadir anggota kerja (${at.length} catatan • ${numFmt(
-      totalDays
-    )} hari • Total uang ${rupiah(totalEstWage)})</h3>
+      <h3>Daftar hadir anggota kerja (${at.length} catatan • ${numFmt(totalDays)} hari • Total uang ${rupiah(totalEstWage)})</h3>
       ${
         at.length
-          ? `<table><thead><tr><th>Tanggal</th><th>Nama</th><th>Status</th><th class="num">Hari</th><th class="num">Estimasi upah</th></tr></thead><tbody>${at
-              .map(
-                (x) =>
-                  `<tr><td>${esc(x.date)}</td><td>${esc(
-                    x.worker_name
-                  )}</td><td>${esc(x.status)}</td><td class="num">${numFmt(
-                    x.day_factor
-                  )}</td><td class="num">${rupiah(
-                    Number(x.day_factor || 0) * Number(x.daily_rate || 0)
-                  )}</td></tr>`
-              )
-              .join('')}</tbody></table>`
+          ? `<table><thead><tr><th>Tanggal</th><th>Nama</th><th>Status</th><th class="num">Hari</th><th class="num">Estimasi upah</th></tr></thead><tbody>${at.map((x) => `<tr><td>${esc(x.date)}</td><td>${esc(x.worker_name)}</td><td>${esc(x.status)}</td><td class="num">${numFmt(x.day_factor)}</td><td class="num">${rupiah(Number(x.day_factor || 0) * Number(x.daily_rate || 0))}</td></tr>`).join('')}</tbody></table>`
           : 'Belum ada catatan kehadiran.'
       }
 
       <h3>Rekap pengeluaran (${rupiah(totalSpent)})</h3>
       ${
         ex.length
-          ? `<table><thead><tr><th>Tanggal</th><th>Kategori</th><th>Uraian</th><th class="num">Jumlah</th></tr></thead><tbody>${ex
-              .map(
-                (x) =>
-                  `<tr><td>${esc(x.date)}</td><td>${esc(
-                    x.category
-                  )}</td><td>${esc(x.description)}</td><td class="num">${rupiah(
-                    x.amount
-                  )}</td></tr>`
-              )
-              .join('')}</tbody></table>`
+          ? `<table><thead><tr><th>Tanggal</th><th>Kategori</th><th>Uraian</th><th class="num">Jumlah</th></tr></thead><tbody>${ex.map((x) => `<tr><td>${esc(x.date)}</td><td>${esc(x.category)}</td><td>${esc(x.description)}</td><td class="num">${rupiah(x.amount)}</td></tr>`).join('')}</tbody></table>`
           : 'Tidak ada pengeluaran.'
       }
 
       <h3>Dokumentasi (${dc.length})</h3>
       ${
         dc.length
-          ? `<div class="doc-grid">${dc
-              .map((d) => {
-                const src = d.photo_data || d.photo_url || '';
-                return `<div class="doc-card">
-                  ${
-                    src
-                      ? `<img src="${esc(src)}" class="doc-img" alt="${esc(
-                          d.title
-                        )}" />`
-                      : ''
-                  }
-                  <b>${esc(d.title)}</b>
-                  <div class="smalltxt">${esc(d.date)}${
-                  d.location_note ? ` • ${esc(d.location_note)}` : ''
-                }</div>
-                  ${
-                    d.description
-                      ? `<div class="smalltxt">${esc(d.description)}</div>`
-                      : ''
-                  }
-                </div>`;
-              })
-              .join('')}</div>`
+          ? `<div class="doc-grid">${dc.map((d) => {
+              const src = d.photo_data || d.photo_url || '';
+              return `<div class="doc-card">${src ? `<img src="${esc(src)}" class="doc-img" alt="${esc(d.title)}" />` : ''}<b>${esc(d.title)}</b><div class="smalltxt">${esc(d.date)}${d.location_note ? ` • ${esc(d.location_note)}` : ''}</div>${d.description ? `<div class="smalltxt">${esc(d.description)}</div>` : ''}</div>`;
+            }).join('')}</div>`
           : 'Belum ada dokumentasi.'
       }
 
       <h3>Anggota kerja terdaftar (${wk.length} orang)</h3>
-      ${
-        wk
-          .map(
-            (x) =>
-              `${esc(x.name)} — ${esc(x.role || '-')} (${rupiah(x.rate)}/hari)`
-          )
-          .join('<br>') || 'Belum ada data.'
-      }
+      ${wk.map((x) => `${esc(x.name)} — ${esc(x.role || '-')} (${rupiah(x.rate)}/hari)`).join('<br>') || 'Belum ada data.'}
 
       <h3>Riwayat progres</h3>
-      ${
-        pr
-          .slice()
-          .sort((a, b) => a.date.localeCompare(b.date))
-          .map(
-            (x) =>
-              `<p><b>${esc(x.date)} — ${x.percent}%</b><br>${esc(x.work)}${
-                x.issue ? '<br>Catatan: ' + esc(x.issue) : ''
-              }</p>`
-          )
-          .join('') || 'Belum ada progres.'
-      }
+      ${pr.slice().sort((a, b) => a.date.localeCompare(b.date)).map((x) => `<p><b>${esc(x.date)} — ${x.percent}%</b><br>${esc(x.work)}${x.issue ? '<br>Catatan: ' + esc(x.issue) : ''}</p>`).join('') || 'Belum ada progres.'}
 
-      <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px;margin-top:24px;padding-top:14px;border-top:1px solid var(--line)">
+      <div class="wakos-sign-grid" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px;margin-top:24px;padding-top:14px;border-top:1px solid var(--line)">
         <div style="text-align:center">
           <div>Penanggung jawab</div>
-          <div style="font-weight:700">Kepala Smp Negeri 14 Borong</div>
+          <div style="font-weight:700">Kepala SMP Negeri 14 Borong</div>
           <div style="height:64px"></div>
-          <div style="font-weight:700;text-decoration:underline">wilibrodus Abraham, S.Pd</div>
+          <div style="font-weight:700;text-decoration:underline">Wilibrodus Abraham, S.Pd</div>
           <div class="smalltxt">NIP : 197903312012121002</div>
         </div>
         <div style="text-align:center">
@@ -1193,8 +755,8 @@ function renderReport() {
       </div>
 
       <div style="margin-top:24px;padding-top:12px;border-top:1px solid var(--line)">
-        <div style="font-weight:700;letter-spacing:0.4px;text-transform:uppercase">laporan ravitalisasi smp negeri 14 borong</div>
-        <p class="smalltxt" style="margin-top:4px">Dicetak dari WAKOS BUILDING ADMIN. Pastikan seluruh laporan dan dokumentasi diperiksa serta disahkan.</p>
+        <div style="font-weight:700;letter-spacing:0.4px;text-transform:uppercase">Laporan Revitalisasi SMP Negeri 14 Borong</div>
+        <p class="smalltxt" style="margin-top:4px">Dicetak dari WAKOS BUILDING ADMIN. Pastikan seluruh lampiran nota, berita acara, dan daftar hadir diperiksa sebelum disahkan.</p>
       </div>
     `;
   }
@@ -1202,44 +764,16 @@ function renderReport() {
 
 async function loadAllData() {
   const [pRes, mRes, eRes, wRes, aRes, dRes, prRes] = await Promise.all([
-    supabase
-      .from('wakos_projects')
-      .select('*')
-      .order('created_at', { ascending: true }),
-    supabase
-      .from('wakos_materials')
-      .select('*')
-      .order('date', { ascending: false }),
-    supabase
-      .from('wakos_expenses')
-      .select('*')
-      .order('date', { ascending: false }),
-    supabase
-      .from('wakos_workers')
-      .select('*')
-      .order('created_at', { ascending: true }),
-    supabase
-      .from('wakos_attendance')
-      .select('*')
-      .order('date', { ascending: false }),
-    supabase
-      .from('wakos_documentation')
-      .select('*')
-      .order('date', { ascending: false }),
-    supabase
-      .from('wakos_progress')
-      .select('*')
-      .order('date', { ascending: false }),
+    supabase.from('wakos_projects').select('*').order('created_at', { ascending: true }),
+    supabase.from('wakos_materials').select('*').order('date', { ascending: false }),
+    supabase.from('wakos_expenses').select('*').order('date', { ascending: false }),
+    supabase.from('wakos_workers').select('*').order('created_at', { ascending: true }),
+    supabase.from('wakos_attendance').select('*').order('date', { ascending: false }),
+    supabase.from('wakos_documentation').select('*').order('date', { ascending: false }),
+    supabase.from('wakos_progress').select('*').order('date', { ascending: false }),
   ]);
 
-  const firstErr =
-    pRes.error ||
-    mRes.error ||
-    eRes.error ||
-    wRes.error ||
-    aRes.error ||
-    dRes.error ||
-    prRes.error;
+  const firstErr = pRes.error || mRes.error || eRes.error || wRes.error || aRes.error || dRes.error || prRes.error;
   if (firstErr) {
     alert('Gagal memuat data Supabase: ' + firstErr.message);
     return;
@@ -1255,8 +789,52 @@ async function loadAllData() {
   render();
 }
 
-if ($('exportBtn')) {
-  $('exportBtn').addEventListener('click', () => {
+function bindEventsOnce() {
+  if (window.__wakosBound) return;
+  window.__wakosBound = true;
+
+  document.querySelectorAll('.tabs button').forEach((b) => {
+    b.addEventListener('click', () => showTab(b.dataset.tab));
+  });
+  $('goReportsBtn')?.addEventListener('click', () => showTab('reports'));
+  $('newProjectBtn')?.addEventListener('click', () => {
+    showTab('projects');
+    $('pName')?.focus();
+  });
+  $('printBtn')?.addEventListener('click', () => {
+    ensureReportFilterUI();
+    renderReport();
+    window.print();
+  });
+
+  $('attWorkerSelect')?.addEventListener('change', (e) => {
+    const w = state.workers.find((x) => x.id === e.target.value);
+    if (w) {
+      if ($('attName')) $('attName').value = w.name;
+      if ($('attRate')) $('attRate').value = Number(w.rate || 0);
+    }
+  });
+
+  $('docFile')?.addEventListener('change', async (e) => {
+    const file = e.target.files[0];
+    if (!file) {
+      state.pendingDocPhoto = '';
+      $('docPreview')?.classList.add('hidden');
+      return;
+    }
+    try {
+      const compressed = await compressImageFile(file);
+      state.pendingDocPhoto = compressed;
+      if ($('docPreview')) {
+        $('docPreview').src = compressed;
+        $('docPreview').classList.remove('hidden');
+      }
+    } catch (err) {
+      alert(err.message);
+    }
+  });
+
+  $('exportBtn')?.addEventListener('click', () => {
     const payload = {
       exported_at: new Date().toISOString(),
       activeProjectId: state.activeProjectId,
@@ -1268,78 +846,57 @@ if ($('exportBtn')) {
       documentation: state.documentation,
       progress: state.progress,
     };
-    const blob = new Blob([JSON.stringify(payload, null, 2)], {
-      type: 'application/json',
-    });
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `wakos-backup-${today()}.json`;
+    a.download = `wakos-p2sp-backup-${today()}.json`;
     a.click();
     URL.revokeObjectURL(url);
   });
-}
 
-if ($('importBtn') && $('importFile')) {
-  $('importBtn').addEventListener('click', () => {
-    $('importFile').value = '';
-    $('importFile').click();
-  });
-
-  $('importFile').addEventListener('change', async (e) => {
-    const file = e.target.files?.[0];
-    if (!file || !state.user) return;
-    try {
-      const text = await file.text();
-      const parsed = JSON.parse(text);
-      if (!confirm('Pulihkan data dari berkas backup ke Supabase?')) return;
-
-      const tables = [
-        { key: 'projects', table: 'wakos_projects' },
-        { key: 'materials', table: 'wakos_materials' },
-        { key: 'expenses', table: 'wakos_expenses' },
-        { key: 'workers', table: 'wakos_workers' },
-        { key: 'attendance', table: 'wakos_attendance' },
-        { key: 'documentation', table: 'wakos_documentation' },
-        { key: 'progress', table: 'wakos_progress' },
-      ];
-
-      for (const t of tables) {
-        const rowsData = Array.isArray(parsed[t.key]) ? parsed[t.key] : [];
-        if (!rowsData.length) continue;
-        const withUser = rowsData.map((r) => ({
-          ...r,
-          user_id: r.user_id || state.user.id,
-        }));
-        const { error } = await supabase
-          .from(t.table)
-          .upsert(withUser, { onConflict: 'id' });
-        if (error) {
-          alert(`Gagal memulihkan ${t.table}: ${error.message}`);
-          return;
+  if ($('importBtn') && $('importFile')) {
+    $('importBtn').addEventListener('click', () => {
+      $('importFile').value = '';
+      $('importFile').click();
+    });
+    $('importFile').addEventListener('change', async (e) => {
+      const file = e.target.files?.[0];
+      if (!file || !state.user) return;
+      try {
+        const parsed = JSON.parse(await file.text());
+        if (!confirm('Pulihkan data dari berkas backup ke Supabase?')) return;
+        const tables = [
+          { key: 'projects', table: 'wakos_projects' },
+          { key: 'materials', table: 'wakos_materials' },
+          { key: 'expenses', table: 'wakos_expenses' },
+          { key: 'workers', table: 'wakos_workers' },
+          { key: 'attendance', table: 'wakos_attendance' },
+          { key: 'documentation', table: 'wakos_documentation' },
+          { key: 'progress', table: 'wakos_progress' },
+        ];
+        for (const t of tables) {
+          const rowsData = Array.isArray(parsed[t.key]) ? parsed[t.key] : [];
+          if (!rowsData.length) continue;
+          const withUser = rowsData.map((r) => ({ ...r, user_id: r.user_id || state.user.id }));
+          const { error } = await supabase.from(t.table).upsert(withUser, { onConflict: 'id' });
+          if (error) return alert(`Gagal memulihkan ${t.table}: ${error.message}`);
         }
+        if (parsed.activeProjectId) setActiveProject(parsed.activeProjectId);
+        await loadAllData();
+        alert('Data backup berhasil dipulihkan.');
+      } catch (err) {
+        alert('Berkas backup tidak valid: ' + err.message);
       }
+    });
+  }
 
-      if (parsed.activeProjectId) {
-        setActiveProject(parsed.activeProjectId);
-      }
-      await loadAllData();
-      alert('Data backup berhasil dipulihkan.');
-    } catch (err) {
-      alert('Berkas backup tidak valid: ' + err.message);
-    }
-  });
-}
-
-if ($('projectSelect')) {
-  $('projectSelect').addEventListener('change', (e) => {
+  $('projectSelect')?.addEventListener('change', (e) => {
     setActiveProject(e.target.value);
     render();
   });
-}
 
-if ($('projectForm')) {
-  $('projectForm').addEventListener('submit', async (e) => {
+  $('projectForm')?.addEventListener('submit', async (e) => {
     e.preventDefault();
     if (!state.user) return;
     const payload = {
@@ -1354,23 +911,16 @@ if ($('projectForm')) {
       status: $('pStatus').value,
       notes: $('pNotes').value.trim(),
     };
-    const { data, error } = await supabase
-      .from('wakos_projects')
-      .insert(payload)
-      .select()
-      .single();
+    const { data, error } = await supabase.from('wakos_projects').insert(payload).select().single();
     if (error) return alert('Gagal menyimpan proyek: ' + error.message);
     state.projects.push(data);
     setActiveProject(data.id);
     e.target.reset();
     render();
     showTab('dashboard');
-    alert('Data proyek berhasil disimpan ke Supabase.');
   });
-}
 
-if ($('materialForm')) {
-  $('materialForm').addEventListener('submit', async (e) => {
+  $('materialForm')?.addEventListener('submit', async (e) => {
     e.preventDefault();
     if (!state.user || !ensureProject()) return;
     const payload = {
@@ -1385,11 +935,7 @@ if ($('materialForm')) {
       condition_status: $('matCondition').value.trim(),
       note: $('matNote').value.trim(),
     };
-    const { data, error } = await supabase
-      .from('wakos_materials')
-      .insert(payload)
-      .select()
-      .single();
+    const { data, error } = await supabase.from('wakos_materials').insert(payload).select().single();
     if (error) return alert('Gagal menyimpan material: ' + error.message);
     state.materials.unshift(data);
     const keepType = $('matType').value;
@@ -1398,10 +944,8 @@ if ($('materialForm')) {
     $('matType').value = keepType;
     render();
   });
-}
 
-if ($('attendanceForm')) {
-  $('attendanceForm').addEventListener('submit', async (e) => {
+  $('attendanceForm')?.addEventListener('submit', async (e) => {
     e.preventDefault();
     if (!state.user || !ensureProject()) return;
     const status = $('attStatus').value;
@@ -1416,29 +960,19 @@ if ($('attendanceForm')) {
       daily_rate: Number($('attRate').value || 0),
       note: $('attNote').value.trim(),
     };
-    const { data, error } = await supabase
-      .from('wakos_attendance')
-      .insert(payload)
-      .select()
-      .single();
+    const { data, error } = await supabase.from('wakos_attendance').insert(payload).select().single();
     if (error) return alert('Gagal menyimpan daftar hadir: ' + error.message);
     state.attendance.unshift(data);
     e.target.reset();
     $('attDate').value = today();
     render();
   });
-}
 
-if ($('docForm')) {
-  $('docForm').addEventListener('submit', async (e) => {
+  $('docForm')?.addEventListener('submit', async (e) => {
     e.preventDefault();
     if (!state.user || !ensureProject()) return;
     const btn = $('docSubmitBtn');
-    if (btn) {
-      btn.disabled = true;
-      btn.textContent = 'Menyimpan...';
-    }
-
+    if (btn) { btn.disabled = true; btn.textContent = 'Menyimpan...'; }
     const payload = {
       project_id: state.activeProjectId,
       user_id: state.user.id,
@@ -1449,28 +983,18 @@ if ($('docForm')) {
       photo_data: state.pendingDocPhoto || '',
       description: $('docDesc').value.trim(),
     };
-
-    const { data, error } = await supabase
-      .from('wakos_documentation')
-      .insert(payload)
-      .select()
-      .single();
-    if (btn) {
-      btn.disabled = false;
-      btn.textContent = '＋ Simpan dokumentasi';
-    }
+    const { data, error } = await supabase.from('wakos_documentation').insert(payload).select().single();
+    if (btn) { btn.disabled = false; btn.textContent = '＋ Simpan dokumentasi'; }
     if (error) return alert('Gagal menyimpan dokumentasi: ' + error.message);
     state.documentation.unshift(data);
     state.pendingDocPhoto = '';
-    if ($('docPreview')) $('docPreview').classList.add('hidden');
+    $('docPreview')?.classList.add('hidden');
     e.target.reset();
     $('docDate').value = today();
     render();
   });
-}
 
-if ($('expenseForm')) {
-  $('expenseForm').addEventListener('submit', async (e) => {
+  $('expenseForm')?.addEventListener('submit', async (e) => {
     e.preventDefault();
     if (!state.user || !ensureProject()) return;
     const payload = {
@@ -1482,21 +1006,15 @@ if ($('expenseForm')) {
       amount: Number($('eAmount').value || 0),
       note: $('eNote') ? $('eNote').value.trim() : '',
     };
-    const { data, error } = await supabase
-      .from('wakos_expenses')
-      .insert(payload)
-      .select()
-      .single();
+    const { data, error } = await supabase.from('wakos_expenses').insert(payload).select().single();
     if (error) return alert('Gagal menyimpan pengeluaran: ' + error.message);
     state.expenses.unshift(data);
     e.target.reset();
     $('eDate').value = today();
     render();
   });
-}
 
-if ($('workerForm')) {
-  $('workerForm').addEventListener('submit', async (e) => {
+  $('workerForm')?.addEventListener('submit', async (e) => {
     e.preventDefault();
     if (!state.user || !ensureProject()) return;
     const payload = {
@@ -1507,20 +1025,14 @@ if ($('workerForm')) {
       rate: Number($('wRate').value || 0),
       phone: $('wPhone').value.trim(),
     };
-    const { data, error } = await supabase
-      .from('wakos_workers')
-      .insert(payload)
-      .select()
-      .single();
+    const { data, error } = await supabase.from('wakos_workers').insert(payload).select().single();
     if (error) return alert('Gagal menyimpan anggota kerja: ' + error.message);
     state.workers.push(data);
     e.target.reset();
     render();
   });
-}
 
-if ($('progressForm')) {
-  $('progressForm').addEventListener('submit', async (e) => {
+  $('progressForm')?.addEventListener('submit', async (e) => {
     e.preventDefault();
     if (!state.user || !ensureProject()) return;
     const payload = {
@@ -1531,277 +1043,156 @@ if ($('progressForm')) {
       work: $('prWork').value.trim(),
       issue: $('prIssue').value.trim(),
     };
-    const { data, error } = await supabase
-      .from('wakos_progress')
-      .insert(payload)
-      .select()
-      .single();
+    const { data, error } = await supabase.from('wakos_progress').insert(payload).select().single();
     if (error) return alert('Gagal menyimpan progres: ' + error.message);
     state.progress.unshift(data);
     e.target.reset();
     $('prDate').value = today();
     render();
   });
-}
 
-function getStoreAndStateKey(table) {
-  const map = {
-    wakos_projects: 'projects',
-    wakos_materials: 'materials',
-    wakos_expenses: 'expenses',
-    wakos_workers: 'workers',
-    wakos_attendance: 'attendance',
-    wakos_documentation: 'documentation',
-    wakos_progress: 'progress',
-  };
-  return map[table] || null;
-}
-
-document.addEventListener('click', async (e) => {
-  const editBtn = e.target.closest('[data-edit-table]');
-  if (editBtn) {
-    const table = editBtn.dataset.editTable;
-    const id = editBtn.dataset.editId;
-    if (!table || !id || table === 'wakos_attendance') return;
-
-    const stateKey = getStoreAndStateKey(table);
-    const current = state[stateKey]?.find((item) => item.id === id);
-    if (!current) return;
-
-    let patch = null;
-
-    if (table === 'wakos_projects') {
-      const name = prompt('Nama proyek:', current.name ?? '');
-      if (name === null) return;
-      const client = prompt('Pemilik / klien:', current.client ?? '');
-      if (client === null) return;
-      const location = prompt('Lokasi:', current.location ?? '');
-      if (location === null) return;
-      const contractor = prompt('Pelaksana:', current.contractor ?? '');
-      if (contractor === null) return;
-      const budgetRaw = prompt('Anggaran (Rp):', String(current.budget ?? 0));
-      if (budgetRaw === null) return;
-      const status = prompt('Status proyek:', current.status ?? 'Berjalan');
-      if (status === null) return;
-      const notes = prompt('Catatan:', current.notes ?? '');
-      if (notes === null) return;
-      patch = {
-        name: name.trim(),
-        client: client.trim(),
-        location: location.trim(),
-        contractor: contractor.trim(),
-        budget: Number(budgetRaw || 0),
-        status: status.trim(),
-        notes: notes.trim(),
+  document.addEventListener('click', async (e) => {
+    const editBtn = e.target.closest('[data-edit-table]');
+    if (editBtn) {
+      const table = editBtn.dataset.editTable;
+      const id = editBtn.dataset.editId;
+      if (!table || !id || table === 'wakos_attendance') return;
+      const map = {
+        wakos_projects: 'projects',
+        wakos_materials: 'materials',
+        wakos_expenses: 'expenses',
+        wakos_workers: 'workers',
+        wakos_documentation: 'documentation',
+        wakos_progress: 'progress',
       };
-    } else if (table === 'wakos_materials') {
-      const name = prompt('Nama material:', current.name ?? '');
-      if (name === null) return;
-      const qtyRaw = prompt('Jumlah:', String(current.qty ?? 0));
-      if (qtyRaw === null) return;
-      const unit = prompt('Satuan:', current.unit ?? '');
-      if (unit === null) return;
-      const priceRaw = prompt(
-        'Harga / taksiran satuan (Rp):',
-        String(current.price ?? 0)
-      );
-      if (priceRaw === null) return;
-      const condition_status = prompt(
-        'Kondisi / keterangan:',
-        current.condition_status ?? ''
-      );
-      if (condition_status === null) return;
-      const note = prompt('Catatan / pemasok:', current.note ?? '');
-      if (note === null) return;
-      patch = {
-        name: name.trim(),
-        qty: Number(qtyRaw || 0),
-        unit: unit.trim(),
-        price: Number(priceRaw || 0),
-        condition_status: condition_status.trim(),
-        note: note.trim(),
-      };
-    } else if (table === 'wakos_expenses') {
-      const category = prompt('Kategori pengeluaran:', current.category ?? '');
-      if (category === null) return;
-      const description = prompt('Uraian:', current.description ?? '');
-      if (description === null) return;
-      const amountRaw = prompt('Jumlah (Rp):', String(current.amount ?? 0));
-      if (amountRaw === null) return;
-      const note = prompt('Catatan:', current.note ?? '');
-      if (note === null) return;
-      patch = {
-        category: category.trim(),
-        description: description.trim(),
-        amount: Number(amountRaw || 0),
-        note: note.trim(),
-      };
-    } else if (table === 'wakos_workers') {
-      const name = prompt('Nama anggota kerja:', current.name ?? '');
-      if (name === null) return;
-      const role = prompt('Peran / keahlian:', current.role ?? '');
-      if (role === null) return;
-      const rateRaw = prompt('Upah per hari (Rp):', String(current.rate ?? 0));
-      if (rateRaw === null) return;
-      const phone = prompt('Kontak:', current.phone ?? '');
-      if (phone === null) return;
-      patch = {
-        name: name.trim(),
-        role: role.trim(),
-        rate: Number(rateRaw || 0),
-        phone: phone.trim(),
-      };
-    } else if (table === 'wakos_documentation') {
-      const title = prompt('Judul dokumentasi:', current.title ?? '');
-      if (title === null) return;
-      const location_note = prompt(
-        'Lokasi / catatan tempat:',
-        current.location_note ?? ''
-      );
-      if (location_note === null) return;
-      const description = prompt('Deskripsi:', current.description ?? '');
-      if (description === null) return;
-      patch = {
-        title: title.trim(),
-        location_note: location_note.trim(),
-        description: description.trim(),
-      };
-    } else if (table === 'wakos_progress') {
-      const percentRaw = prompt(
-        'Persentase progres (%):',
-        String(current.percent ?? 0)
-      );
-      if (percentRaw === null) return;
-      const work = prompt('Uraian pekerjaan:', current.work ?? '');
-      if (work === null) return;
-      const issue = prompt('Catatan / kendala:', current.issue ?? '');
-      if (issue === null) return;
-      patch = {
-        percent: Number(percentRaw || 0),
-        work: work.trim(),
-        issue: issue.trim(),
-      };
-    }
+      const stateKey = map[table];
+      const current = state[stateKey]?.find((item) => item.id === id);
+      if (!current) return;
 
-    if (!patch) return;
-    const { data, error } = await supabase
-      .from(table)
-      .update(patch)
-      .eq('id', id)
-      .select()
-      .single();
-    if (error) return alert('Gagal memperbarui data: ' + error.message);
-
-    state[stateKey] = state[stateKey].map((item) =>
-      item.id === id ? data : item
-    );
-    render();
-    return;
-  }
-
-  const delBtn = e.target.closest('[data-del-table]');
-  if (delBtn) {
-    const table = delBtn.dataset.delTable;
-    const id = delBtn.dataset.delId;
-    if (!table || !id) return;
-    if (!confirm('Yakin ingin menghapus data ini?')) return;
-
-    const { error } = await supabase.from(table).delete().eq('id', id);
-    if (error) return alert('Gagal menghapus data: ' + error.message);
-
-    const stateKey = getStoreAndStateKey(table);
-    if (stateKey) {
-      state[stateKey] = state[stateKey].filter((item) => item.id !== id);
-      if (table === 'wakos_projects' && state.activeProjectId === id) {
-        setActiveProject(state.projects[0]?.id || null);
+      let patch = null;
+      if (table === 'wakos_projects') {
+        const name = prompt('Nama proyek:', current.name ?? ''); if (name === null) return;
+        const client = prompt('Pemilik / klien:', current.client ?? ''); if (client === null) return;
+        const location = prompt('Lokasi:', current.location ?? ''); if (location === null) return;
+        const contractor = prompt('Pelaksana:', current.contractor ?? ''); if (contractor === null) return;
+        const budgetRaw = prompt('Anggaran (Rp):', String(current.budget ?? 0)); if (budgetRaw === null) return;
+        const status = prompt('Status proyek:', current.status ?? 'Berjalan'); if (status === null) return;
+        const notes = prompt('Catatan:', current.notes ?? ''); if (notes === null) return;
+        patch = { name: name.trim(), client: client.trim(), location: location.trim(), contractor: contractor.trim(), budget: Number(budgetRaw || 0), status: status.trim(), notes: notes.trim() };
+      } else if (table === 'wakos_materials') {
+        const name = prompt('Nama material:', current.name ?? ''); if (name === null) return;
+        const qtyRaw = prompt('Jumlah:', String(current.qty ?? 0)); if (qtyRaw === null) return;
+        const unit = prompt('Satuan:', current.unit ?? ''); if (unit === null) return;
+        const priceRaw = prompt('Harga / taksiran satuan (Rp):', String(current.price ?? 0)); if (priceRaw === null) return;
+        const condition_status = prompt('Kondisi / keterangan:', current.condition_status ?? ''); if (condition_status === null) return;
+        const note = prompt('Catatan / pemasok:', current.note ?? ''); if (note === null) return;
+        patch = { name: name.trim(), qty: Number(qtyRaw || 0), unit: unit.trim(), price: Number(priceRaw || 0), condition_status: condition_status.trim(), note: note.trim() };
+      } else if (table === 'wakos_expenses') {
+        const category = prompt('Kategori pengeluaran:', current.category ?? ''); if (category === null) return;
+        const description = prompt('Uraian:', current.description ?? ''); if (description === null) return;
+        const amountRaw = prompt('Jumlah (Rp):', String(current.amount ?? 0)); if (amountRaw === null) return;
+        const note = prompt('Catatan:', current.note ?? ''); if (note === null) return;
+        patch = { category: category.trim(), description: description.trim(), amount: Number(amountRaw || 0), note: note.trim() };
+      } else if (table === 'wakos_workers') {
+        const name = prompt('Nama anggota kerja:', current.name ?? ''); if (name === null) return;
+        const role = prompt('Peran / keahlian:', current.role ?? ''); if (role === null) return;
+        const rateRaw = prompt('Upah per hari (Rp):', String(current.rate ?? 0)); if (rateRaw === null) return;
+        const phone = prompt('Kontak:', current.phone ?? ''); if (phone === null) return;
+        patch = { name: name.trim(), role: role.trim(), rate: Number(rateRaw || 0), phone: phone.trim() };
+      } else if (table === 'wakos_documentation') {
+        const title = prompt('Judul dokumentasi:', current.title ?? ''); if (title === null) return;
+        const location_note = prompt('Lokasi / catatan tempat:', current.location_note ?? ''); if (location_note === null) return;
+        const description = prompt('Deskripsi:', current.description ?? ''); if (description === null) return;
+        patch = { title: title.trim(), location_note: location_note.trim(), description: description.trim() };
+      } else if (table === 'wakos_progress') {
+        const percentRaw = prompt('Persentase progres (%):', String(current.percent ?? 0)); if (percentRaw === null) return;
+        const work = prompt('Uraian pekerjaan:', current.work ?? ''); if (work === null) return;
+        const issue = prompt('Catatan / kendala:', current.issue ?? ''); if (issue === null) return;
+        patch = { percent: Number(percentRaw || 0), work: work.trim(), issue: issue.trim() };
       }
-    }
-    render();
-  }
-});
 
-function setAuthError(msg) {
-  const box = $('authError');
-  if (!box) return;
-  if (msg) {
-    box.textContent = msg;
-    box.classList.remove('hidden');
-  } else {
-    box.textContent = '';
-    box.classList.add('hidden');
-  }
-}
-
-function applyAuthUI(user) {
-  state.user = user || null;
-  const isLoggedIn = Boolean(state.user);
-
-  if ($('authScreen')) $('authScreen').classList.toggle('hidden', isLoggedIn);
-  if ($('appScreen')) $('appScreen').classList.toggle('hidden', !isLoggedIn);
-
-  if ($('userEmailBadge')) {
-    $('userEmailBadge').textContent = isLoggedIn ? state.user.email || '' : '';
-    $('userEmailBadge').classList.toggle('hidden', !isLoggedIn);
-  }
-  ['exportBtn', 'importBtn', 'logoutBtn'].forEach((id) => {
-    if ($(id)) $(id).classList.toggle('hidden', !isLoggedIn);
-  });
-}
-
-if ($('loginForm')) {
-  $('loginForm').addEventListener('submit', async (e) => {
-    e.preventDefault();
-    setAuthError('');
-
-    const email = ($('loginEmail')?.value || '').trim();
-    const password = $('loginPassword')?.value || '';
-    const btn = $('loginSubmitBtn');
-
-    if (btn) {
-      btn.disabled = true;
-      btn.textContent = 'Memproses...';
-    }
-
-    const { data, error } = await supabase.auth.signInWithPassword({
-      email,
-      password,
-    });
-
-    if (btn) {
-      btn.disabled = false;
-      btn.textContent = 'Masuk';
-    }
-
-    if (error) {
-      setAuthError('Gagal masuk: ' + error.message);
+      if (!patch) return;
+      const { data, error } = await supabase.from(table).update(patch).eq('id', id).select().single();
+      if (error) return alert('Gagal memperbarui data: ' + error.message);
+      state[stateKey] = state[stateKey].map((item) => (item.id === id ? data : item));
+      render();
       return;
     }
 
+    const delBtn = e.target.closest('[data-del-table]');
+    if (delBtn) {
+      const table = delBtn.dataset.delTable;
+      const id = delBtn.dataset.delId;
+      if (!table || !id) return;
+      if (!confirm('Yakin ingin menghapus data ini?')) return;
+      const { error } = await supabase.from(table).delete().eq('id', id);
+      if (error) return alert('Gagal menghapus data: ' + error.message);
+      const map = {
+        wakos_projects: 'projects',
+        wakos_materials: 'materials',
+        wakos_expenses: 'expenses',
+        wakos_workers: 'workers',
+        wakos_attendance: 'attendance',
+        wakos_documentation: 'documentation',
+        wakos_progress: 'progress',
+      };
+      const stateKey = map[table];
+      if (stateKey) {
+        state[stateKey] = state[stateKey].filter((item) => item.id !== id);
+        if (table === 'wakos_projects' && state.activeProjectId === id) setActiveProject(state.projects[0]?.id || null);
+      }
+      render();
+    }
+  });
+
+  $('loginForm')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    setAuthError('');
+    const email = ($('loginEmail')?.value || '').trim();
+    const password = $('loginPassword')?.value || '';
+    const btn = $('loginSubmitBtn');
+    if (btn) { btn.disabled = true; btn.textContent = 'Memproses...'; }
+    const { data, error } = await supabase.auth.signInWithPassword({ email, password });
+    if (btn) { btn.disabled = false; btn.textContent = 'Masuk'; }
+    if (error) return setAuthError('Gagal masuk: ' + error.message);
     if (data?.user) {
       applyAuthUI(data.user);
       await loadAllData();
     }
   });
-}
 
-if ($('logoutBtn')) {
-  $('logoutBtn').addEventListener('click', async () => {
+  $('logoutBtn')?.addEventListener('click', async () => {
     await supabase.auth.signOut();
     state.user = null;
-    state.projects = [];
-    state.materials = [];
-    state.expenses = [];
-    state.workers = [];
-    state.attendance = [];
-    state.documentation = [];
-    state.progress = [];
+    state.projects = state.materials = state.expenses = state.workers = state.attendance = state.documentation = state.progress = [];
     applyAuthUI(null);
   });
 }
 
+function setAuthError(msg) {
+  const box = $('authError');
+  if (!box) return;
+  box.textContent = msg || '';
+  box.classList.toggle('hidden', !msg);
+}
+
+function applyAuthUI(user) {
+  state.user = user || null;
+  const isLoggedIn = Boolean(state.user);
+  $('authScreen')?.classList.toggle('hidden', isLoggedIn);
+  $('appScreen')?.classList.toggle('hidden', !isLoggedIn);
+  if ($('userEmailBadge')) {
+    $('userEmailBadge').textContent = isLoggedIn ? state.user.email || '' : '';
+    $('userEmailBadge').classList.toggle('hidden', !isLoggedIn);
+  }
+  ['exportBtn', 'importBtn', 'logoutBtn'].forEach((id) => $(id)?.classList.toggle('hidden', !isLoggedIn));
+}
+
 async function initAuth() {
   enhanceDashboardDOM();
+  bindEventsOnce();
   setAuthError('');
+
   const { data, error } = await supabase.auth.getSession();
   if (error) {
     setAuthError('Gagal memeriksa sesi: ' + error.message);
@@ -1811,17 +1202,13 @@ async function initAuth() {
 
   const user = data?.session?.user || null;
   applyAuthUI(user);
-  if (user) {
-    await loadAllData();
-  }
+  if (user) await loadAllData();
 
   supabase.auth.onAuthStateChange(async (_event, session) => {
     const nextUser = session?.user || null;
     const prevId = state.user?.id || null;
     applyAuthUI(nextUser);
-    if (nextUser && nextUser.id !== prevId) {
-      await loadAllData();
-    }
+    if (nextUser && nextUser.id !== prevId) await loadAllData();
   });
 }
 
